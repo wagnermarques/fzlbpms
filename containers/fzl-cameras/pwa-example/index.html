@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FZLBPMS Surveillance - PWA Live Stream</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1e293b">
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card-bg: #1e293b;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --danger: #ef4444;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background-color: var(--bg); color: var(--text); padding: 1.5rem; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+    header { width: 100%; max-width: 900px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+    h1 { font-size: 1.5rem; font-weight: 700; display: flex; align-items: center; gap: 0.5rem; }
+    .badge { background: rgba(56, 189, 248, 0.15); color: var(--accent); padding: 0.2rem 0.6rem; border-radius: 9999px; font-size: 0.8rem; }
+    .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 0.75rem; width: 100%; max-width: 900px; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.5); }
+    .video-wrapper { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; display: flex; align-items: center; justify-content: center; }
+    video { width: 100%; height: 100%; object-fit: contain; }
+    .live-indicator { position: absolute; top: 1rem; left: 1rem; background: rgba(239, 68, 68, 0.85); color: #fff; padding: 0.25rem 0.6rem; border-radius: 0.375rem; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; display: flex; align-items: center; gap: 0.4rem; }
+    .live-dot { width: 8px; height: 8px; background: #fff; border-radius: 50%; animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    .controls { padding: 1.25rem; display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; border-top: 1px solid var(--border); }
+    .form-group { display: flex; align-items: center; gap: 0.5rem; }
+    label { font-size: 0.875rem; color: var(--text-muted); }
+    select, input, button { background: #0f172a; border: 1px solid var(--border); color: #fff; padding: 0.5rem 0.75rem; border-radius: 0.5rem; font-size: 0.875rem; outline: none; }
+    select:focus, input:focus { border-color: var(--accent); }
+    button { background: var(--accent); color: #0f172a; font-weight: 600; cursor: pointer; transition: all 0.2s; border: none; }
+    button:hover { background: var(--accent-hover); }
+    button.btn-danger { background: var(--danger); color: #fff; }
+    button.btn-secondary { background: var(--border); color: #fff; }
+    .log-panel { width: 100%; max-width: 900px; margin-top: 1.5rem; background: #090d16; border: 1px solid var(--border); border-radius: 0.5rem; padding: 1rem; font-family: monospace; font-size: 0.8rem; color: #a5b4fc; max-height: 160px; overflow-y: auto; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>FZLBPMS Surveillance <span class="badge">WebRTC & PWA</span></h1>
+    <span id="connStatus" class="badge" style="color: #4ade80; background: rgba(74, 222, 128, 0.1);">Desconectado</span>
+  </header>
+
+  <main class="card">
+    <div class="video-wrapper">
+      <div class="live-indicator"><span class="live-dot"></span> AO VIVO</div>
+      <video id="liveVideo" autoplay playsinline muted></video>
+    </div>
+
+    <div class="controls">
+      <div class="form-group">
+        <label for="streamSelect">Câmera:</label>
+        <select id="streamSelect">
+          <option value="demo_test">demo_test (FFmpeg Test)</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="streamMode">Protocolo:</label>
+        <select id="streamMode">
+          <option value="webrtc">WebRTC (Latência &lt; 200ms)</option>
+          <option value="fmp4">fMP4 (Stream contínuo)</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <button id="btnConnect" onclick="startStream()">Conectar</button>
+        <button id="btnStop" class="btn-secondary" onclick="stopStream()">Parar</button>
+        <button id="btnAlert" class="btn-danger" onclick="triggerAlert()">Disparar Alerta BPMS</button>
+      </div>
+    </div>
+  </main>
+
+  <div class="log-panel" id="logBox">
+    <div>[INIT] Player PWA Surveillance inicializado.</div>
+  </div>
+
+  <script>
+    let pc = null;
+    const videoEl = document.getElementById('liveVideo');
+    const logBox = document.getElementById('logBox');
+    const connStatus = document.getElementById('connStatus');
+
+    function log(msg) {
+      const line = document.createElement('div');
+      line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      logBox.appendChild(line);
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    async function loadStreams() {
+      try {
+        const res = await fetch('/fzlbpms/cameras/streams');
+        if (res.ok) {
+          const streams = await res.json();
+          const select = document.getElementById('streamSelect');
+          select.innerHTML = '';
+          Object.keys(streams).forEach(name => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.textContent = name;
+            select.appendChild(opt);
+          });
+          log(`Streams carregados do Camel: ${Object.keys(streams).join(', ')}`);
+        }
+      } catch (e) {
+        log(`Erro ao listar streams via Camel: ${e.message}`);
+      }
+    }
+
+    async function startStream() {
+      stopStream();
+      const streamName = document.getElementById('streamSelect').value || 'demo_test';
+      const mode = document.getElementById('streamMode').value;
+
+      if (mode === 'fmp4') {
+        log(`Iniciando stream fMP4 direto: /api/cameras/api/stream.mp4?src=${streamName}`);
+        videoEl.src = `/api/cameras/api/stream.mp4?src=${encodeURIComponent(streamName)}`;
+        videoEl.play();
+        connStatus.textContent = 'fMP4 Ativo';
+        connStatus.style.color = '#38bdf8';
+        return;
+      }
+
+      log(`Iniciando handshake WebRTC com go2rtc para '${streamName}'...`);
+      pc = new RTCPeerConnection({
+        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+      });
+
+      pc.ontrack = (ev) => {
+        log('Canal de mídia WebRTC recebido com sucesso!');
+        videoEl.srcObject = ev.streams[0];
+        connStatus.textContent = 'WebRTC Conectado';
+        connStatus.style.color = '#4ade80';
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        log(`Estado ICE: ${pc.iceConnectionState}`);
+        if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
+          connStatus.textContent = 'Erro de Conexão';
+          connStatus.style.color = '#ef4444';
+        }
+      };
+
+      pc.addTransceiver('video', { direction: 'recvonly' });
+      pc.addTransceiver('audio', { direction: 'recvonly' });
+
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+
+      try {
+        const res = await fetch(`/api/cameras/api/webrtc?src=${encodeURIComponent(streamName)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ data: btoa(offer.sdp) })
+        });
+
+        if (!res.ok) throw new Error(`Falha no handshake SDP: HTTP ${res.status}`);
+        const answer = await res.json();
+        const sdp = atob(answer.sdp || answer.data || answer);
+        await pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp }));
+        log('SDP Remoto aplicado! Streaming em tempo real iniciado.');
+      } catch (err) {
+        log(`Erro ao negociar WebRTC: ${err.message}`);
+        connStatus.textContent = 'Falha WebRTC';
+        connStatus.style.color = '#ef4444';
+      }
+    }
+
+    function stopStream() {
+      if (pc) {
+        pc.close();
+        pc = null;
+      }
+      if (videoEl.srcObject) {
+        videoEl.srcObject.getTracks().forEach(t => t.stop());
+        videoEl.srcObject = null;
+      }
+      videoEl.removeAttribute('src');
+      videoEl.load();
+      connStatus.textContent = 'Desconectado';
+      connStatus.style.color = '#94a3b8';
+      log('Stream finalizado.');
+    }
+
+    async function triggerAlert() {
+      const streamName = document.getElementById('streamSelect').value || 'demo_test';
+      log(`Disparando evento de alerta/movimento para o Camel (/fzlbpms/cameras/events)...`);
+      try {
+        const res = await fetch('/fzlbpms/cameras/events', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            cameraId: streamName,
+            type: 'motion_detected',
+            details: 'Movimento detectado no PWA Viewer'
+          })
+        });
+        const data = await res.json();
+        log(`Resposta do Camel: ${JSON.stringify(data)}`);
+      } catch (err) {
+        log(`Erro ao enviar alerta: ${err.message}`);
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', loadStreams);
+  </script>
+</body>
+</html>

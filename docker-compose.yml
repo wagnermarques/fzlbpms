@@ -30,6 +30,7 @@ services:
       # see docker-entrypoint.d/10-install-mkcert-certs.sh for how a missing
       # or empty dir here is handled safely.
       - ./containers/fzl-nginx/certs:/run/mkcert-certs:ro
+      - ./containers/fzl-nginx/nginx-shared:/etc/nginx/shared:ro
     environment:
       # Karaf's service credential, presented by nginx towards
       # /system/console and /hawtio once oauth2-proxy has established a
@@ -265,6 +266,8 @@ services:
       - "${FZL_KARAF_BPMNDRAWER_PORT:-9097}:9097"
       # Orbeon Forms REST API — catálogo compartilhado (nginx: /api/orbeon/)
       - "${FZL_KARAF_ORBEONFORMS_PORT:-9098}:9098"
+      # Cameras & Video Surveillance REST API (nginx: /fzlbpms/cameras/)
+      - "${FZL_KARAF_CAMERAS_PORT:-9099}:9099"
     environment:
       # Host is already NTP-synced and set to America/Sao_Paulo. Containers
       # share the host's clock but default to UTC for timezone *rendering*
@@ -933,6 +936,23 @@ services:
     networks:
       - fzl-network
     restart: unless-stopped
+
+  # Video Surveillance, Camera Ingestion & WebRTC Streaming Gateway (go2rtc)
+  # Discovers, records and streams Wi-Fi/IP cameras via RTSP/ONVIF directly to browsers/PWAs
+  fzl-cameras:
+    image: alexxit/go2rtc:latest
+    container_name: fzl-cameras
+    restart: unless-stopped
+    ports:
+      - "${FZL_CAMERAS_API_PORT:-1984}:1984" # WebUI & REST API / WebRTC signaling
+      - "${FZL_CAMERAS_RTSP_PORT:-8554}:8554" # RTSP proxy server
+      - "8555:8555/tcp"                      # WebRTC media (TCP)
+      - "8555:8555/udp"                      # WebRTC media (UDP)
+    volumes:
+      - ./containers/fzl-cameras/go2rtc.yaml:/config/go2rtc.yaml:rw
+      - ./containers/fzl-cameras/recordings:/recordings
+    networks:
+      - fzl-network
 
 networks:
   fzl-network:

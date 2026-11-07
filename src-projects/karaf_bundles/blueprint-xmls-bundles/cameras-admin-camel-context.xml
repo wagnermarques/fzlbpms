@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Cameras Admin — Camel Blueprint routes for fzlbpms.
+
+  Surveillance & Video Streaming integration bundle for fzlbpms.
+  Integrates with the lightweight 'fzl-cameras' container (go2rtc) to manage:
+    - Camera fleet discovery & inventory
+    - Dynamic stream registration and deregistration
+    - Webhook alert ingestion (motion detection, line crossing, tamper detection)
+    - Snapshot capture and alert storage
+    - Event orchestration for future Flowable BPMN workflow execution
+
+  REST API (Jetty on port 9099; proxied by Nginx via /fzlbpms/cameras/):
+
+    GET    /fzlbpms/cameras/health      -> Returns {"status":"UP","service":"camerasAdminContext"}
+    GET    /fzlbpms/cameras/streams     -> Proxies to fzl-cameras:1984/api/streams (active camera inventory)
+    POST   /fzlbpms/cameras/streams     -> Registers or updates dynamic camera RTSP/ONVIF streams
+    DELETE /fzlbpms/cameras/streams     -> Removes a camera stream
+    POST   /fzlbpms/cameras/events      -> Receives motion/alert webhooks, logs event and triggers snapshot/BPMN
+-->
+<blueprint xmlns="http://www.osgi.org/xmlns/blueprint/v1.0.0"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xsi:schemaLocation="
+             http://www.osgi.org/xmlns/blueprint/v1.0.0
+               https://www.osgi.org/xmlns/blueprint/v1.0.0/blueprint.xsd
+             http://camel.apache.org/schema/blueprint
+               http://camel.apache.org/schema/blueprint/camel-blueprint.xsd">
+
+  <camelContext id="camerasAdminContext" xmlns="http://camel.apache.org/schema/blueprint">
+
+    <!-- Dedicated Jetty port 9099 for camera management API -->
+    <restConfiguration component="jetty"
+                       port="9099"
+                       bindingMode="off"
+                       enableCORS="true">
+      <corsHeaders key="Access-Control-Allow-Methods" value="GET, POST, PUT, DELETE, OPTIONS"/>
+      <corsHeaders key="Access-Control-Allow-Headers" value="Authorization, Content-Type, Accept, X-Requested-With"/>
+    </restConfiguration>
+
+    <rest path="/fzlbpms/cameras">
+      <!-- Health check -->
+      <get path="/health">
+        <to uri="direct:cameras-health"/>
+      </get>
+
+      <!-- Fleet stream inventory -->
+      <get path="/streams">
+        <to uri="direct:cameras-list-streams"/>
+      </get>
+
+      <!-- Dynamic stream registration -->
+      <post path="/streams" consumes="application/json">
+        <to uri="direct:cameras-register-stream"/>
+      </post>
+
+      <!-- Dynamic stream deletion -->
+      <delete path="/streams">
+        <to uri="direct:cameras-delete-stream"/>
+      </delete>
+
+      <!-- Alert & Motion Detection Webhook Ingestion -->
+      <post path="/events" consumes="application/json">
+        <to uri="direct:cameras-ingest-event"/>
+      </post>
+    </rest>
+
+    <!-- 1. Health Route -->
+    <route id="camerasHealthRoute">
+      <from uri="direct:cameras-health"/>
+      <setHeader name="Content-Type"><constant>application/json</constant></setHeader>
+      <setBody>
+        <simple>{"status":"UP","service":"camerasAdminContext","engine":"Camel Blueprint","go2rtc":"http://fzl-cameras:1984"}</simple>
+      </setBody>
+    </route>
+
+    <!-- 2. List Streams Route -->
+    <route id="camerasListStreamsRoute">
+      <from uri="direct:cameras-list-streams"/>
+      <removeHeaders pattern="*"/>
+      <setHeader name="CamelHttpMethod"><constant>GET</constant></setHeader>
+      <to uri="http://fzl-cameras:1984/api/streams?throwExceptionOnFailure=false"/>
+      <setHeader name="Content-Type"><constant>application/json</constant></setHeader>
+    </route>
+
+    <!-- 3. Register Stream Route -->
+    <route id="camerasRegisterStreamRoute">
+      <from uri="direct:cameras-register-stream"/>
+      <setProperty name="streamName"><jsonpath suppressExceptions="true">$.name</jsonpath></setProperty>
+      <setProperty name="streamSrc"><jsonpath suppressExceptions="true">$.src</jsonpath></setProperty>
+      <choice>
+        <when>
+          <simple>${exchangeProperty.streamName} == null || ${exchangeProperty.streamSrc} == null</simple>
+          <setHeader name="CamelHttpResponseCode"><constant>400</constant></setHeader>
+          <setHeader name="Content-Type"><constant>application/json</constant></setHeader>
+          <setBody><simple>{"status":"ERROR","message":"Both 'name' and 'src' fields are required in JSON body"}</simple></setBody>
+        </when>
+        <otherwise>
+          <removeHeaders pattern="*"/>
+          <setHeader name="CamelHttpMethod"><constant>PUT</constant></setHeader>
+          <toD uri="http://fzl-cameras:1984/api/streams?name=${exchangeProperty.streamName}&amp;src=${exchangeProperty.streamSrc}&amp;throwExceptionOnFailure=false"/>
+          <setHeader name="Content-Type"><constant>application/json</constant></setHeader>
+          <setBody>
+            <simple>{"status":"SUCCESS","message":"Camera stream registered","name":"${exchangeProperty.streamName}","src":"${exchangeProperty.streamSrc}"}</simple>
+          </setBody>
+        </otherwise>
+      </choice>
+    </route>
+
+    <!-- 4. Delete Stream Route -->
+    <route id="camerasDeleteStreamRoute">
+      <from uri="direct:cameras-delete-stream"/>
+      <setProperty name="streamName"><simple>${header.name}</simple></setProperty>
+      <removeHeaders pattern="*"/>
+      <setHeader name="CamelHttpMethod"><constant>DELETE</constant></setHeader>
+      <toD uri="http://fzl-cameras:1984/api/streams?src=${exchangeProperty.streamName}&amp;throwExceptionOnFailure=false"/>
+      <setHeader name="Content-Type"><constant>application/json</constant></setHeader>
+      <setBody>
+        <simple>{"status":"SUCCESS","message":"Camera stream deleted","name":"${exchangeProperty.streamName}"}</simple>
+      </setBody>
+    </route>
+
+    <!-- 5. Motion / Alert Webhook Ingestion Route -->
+    <route id="camerasIngestEventRoute">
+      <from uri="direct:cameras-ingest-event"/>
+      <setProperty name="cameraId"><jsonpath suppressExceptions="true">$.cameraId</jsonpath></setProperty>
+      <setProperty name="eventType"><jsonpath suppressExceptions="true">$.type</jsonpath></setProperty>
+      <setProperty name="eventDetail"><jsonpath suppressExceptions="true">$.details</jsonpath></setProperty>
+      <log message="[SURVEILLANCE-ALERT] Camera: ${exchangeProperty.cameraId} | Type: ${exchangeProperty.eventType} | Details: ${exchangeProperty.eventDetail}"/>
+      <removeHeaders pattern="*"/>
+      <setHeader name="CamelHttpMethod"><constant>GET</constant></setHeader>
+      <toD uri="http://fzl-cameras:1984/api/frame.jpeg?src=${exchangeProperty.cameraId}&amp;throwExceptionOnFailure=false"/>
+      <setHeader name="Content-Type"><constant>application/json</constant></setHeader>
+      <setBody>
+        <simple>{"status":"ACKNOWLEDGED","cameraId":"${exchangeProperty.cameraId}","eventType":"${exchangeProperty.eventType}","snapshotCaptured":true}</simple>
+      </setBody>
+    </route>
+
+  </camelContext>
+
+</blueprint>

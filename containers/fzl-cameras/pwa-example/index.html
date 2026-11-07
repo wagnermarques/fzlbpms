@@ -45,7 +45,7 @@
     .badge { padding: 0.25rem 0.6rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.35rem; }
     .badge-success { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
     .badge-info { background: rgba(14, 165, 233, 0.15); color: #38bdf8; border: 1px solid rgba(14, 165, 233, 0.3); }
-    .badge-warning { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+    .badge-purple { background: rgba(168, 85, 247, 0.15); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.3); }
     
     nav {
       display: flex;
@@ -108,8 +108,10 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      min-height: 380px;
     }
     video { width: 100%; height: 100%; object-fit: contain; }
+    iframe.v720-frame { width: 100%; height: 100%; border: none; background: #000; }
     
     .video-overlay-top {
       position: absolute;
@@ -120,6 +122,7 @@
       justify-content: space-between;
       align-items: center;
       pointer-events: none;
+      z-index: 10;
     }
     .live-tag {
       background: rgba(239, 68, 68, 0.9);
@@ -192,7 +195,6 @@
     .camera-item-name { font-weight: 600; font-size: 0.9rem; }
     .camera-item-status { font-size: 0.7rem; color: var(--text-muted); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-    /* Buttons & Inputs */
     button {
       background: var(--accent);
       color: #0b0f19;
@@ -225,46 +227,19 @@
     }
     input:focus, select:focus { border-color: var(--accent); }
 
-    /* Discovery & Manual Form */
-    .discovery-header {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 1.25rem;
-      margin-bottom: 1.25rem;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 1rem;
-    }
-    .discovery-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-      gap: 1.25rem;
-    }
-    .discovered-card {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 1.25rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.85rem;
-      transition: all 0.2s;
-    }
-    .discovered-card:hover { border-color: var(--accent); }
-    
-    .manual-add-card {
-      background: linear-gradient(145deg, #151e2e, #111a2a);
-      border: 1px solid var(--accent);
+    /* Cards e Formulários */
+    .v720-card {
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.1), rgba(14, 165, 233, 0.08));
+      border: 1px solid rgba(168, 85, 247, 0.4);
       border-radius: 12px;
       padding: 1.5rem;
       margin-bottom: 1.5rem;
       display: flex;
       flex-direction: column;
       gap: 1rem;
+      box-shadow: 0 4px 20px rgba(168, 85, 247, 0.1);
     }
+    .v720-title { font-size: 1.15rem; font-weight: 700; color: #e9d5ff; display: flex; align-items: center; gap: 0.5rem; }
 
     .help-box {
       background: rgba(14, 165, 233, 0.08);
@@ -317,18 +292,18 @@
       <div class="brand-icon">📹</div>
       <div>
         <div class="brand-title">FZLBPMS Surveillance</div>
-        <div class="brand-subtitle">Central de Vigilância Wi-Fi & WebRTC</div>
+        <div class="brand-subtitle">Central de Vigilância Wi-Fi, v720 & WebRTC</div>
       </div>
     </div>
     <div style="display: flex; gap: 0.5rem; align-items: center;">
-      <span class="badge badge-success">● LAN Ativa</span>
-      <span class="badge badge-info">Modo Aberto (Sem Login)</span>
+      <span class="badge badge-success">● Conectado</span>
+      <span class="badge badge-purple">Suporte v720 Ativo</span>
     </div>
   </header>
 
   <nav>
     <button class="nav-btn active" onclick="switchTab('viewer')">📺 Ao Vivo</button>
-    <button class="nav-btn" onclick="switchTab('discovery')">🔍 Adicionar / Descobrir Câmeras</button>
+    <button class="nav-btn" onclick="switchTab('discovery')">➕ Conectar Câmeras (v720 / RTSP)</button>
     <button class="nav-btn" onclick="switchTab('logs')">📋 Logs & Diagnóstico</button>
   </nav>
 
@@ -341,36 +316,36 @@
           <div class="video-viewport">
             <div class="video-overlay-top">
               <div class="live-tag"><span class="live-dot"></span> AO VIVO</div>
-              <span id="playerBadge" class="badge badge-info">WebRTC</span>
+              <span id="playerBadge" class="badge badge-purple">v720 Nuvem H5</span>
             </div>
 
-            <!-- Placeholder informativo quando o stream falha -->
+            <!-- Iframe para Câmeras v720 (Lâmpada / JXL / A9) -->
+            <iframe id="v720Player" class="v720-frame" allow="autoplay; camera; microphone; fullscreen"></iframe>
+
+            <!-- Video Player nativo para WebRTC / RTSP (demo_test e outras câmeras) -->
+            <video id="streamPlayer" style="display: none;" autoplay playsinline muted></video>
+
+            <!-- Placeholder informativo -->
             <div id="videoPlaceholder" class="video-placeholder hidden">
               <div style="font-size: 2.2rem; margin-bottom: 0.5rem;">⚠️</div>
               <div style="font-weight: 700; font-size: 1.1rem; color: #fff; margin-bottom: 0.3rem;" id="phTitle">Aguardando Conexão...</div>
               <p style="max-width: 460px; font-size: 0.85rem; color: #cbd5e1; margin-bottom: 1rem;" id="phDesc">
-                Se a imagem não abrir, o RTSP pode estar desativado no app da câmera ou a senha está incorreta.
+                Se a imagem não carregar, verifique a conexão com a câmera.
               </p>
               <div style="display: flex; gap: 0.5rem;">
-                <button onclick="playStream(activeStreamName)" class="btn-secondary">🔄 Tentar Novamente</button>
-                <button onclick="selectCamera('demo_test')">Ver Stream de Teste (OK)</button>
+                <button onclick="reloadActiveCamera()" class="btn-secondary">🔄 Tentar Novamente</button>
+                <button onclick="selectCamera('demo_test')">Ver Stream de Teste</button>
               </div>
             </div>
-
-            <video id="streamPlayer" autoplay playsinline muted></video>
           </div>
 
           <div class="video-bar">
             <div class="video-title-area">
-              <span class="video-title" id="currentCamTitle">demo_test (Vídeo de Teste Sintetizado)</span>
-              <span class="video-subtitle" id="currentCamSub">Transmitindo em tempo real via go2rtc Gateway</span>
+              <span class="video-title" id="currentCamTitle">Carregando câmera...</span>
+              <span class="video-subtitle" id="currentCamSub">Transmissão em tempo real</span>
             </div>
             <div style="display: flex; gap: 0.5rem; align-items: center;">
-              <select id="protocolSelect" onchange="changeProtocol()">
-                <option value="webrtc">WebRTC (Latência &lt; 200ms)</option>
-                <option value="fmp4">fMP4 (Stream Contínuo)</option>
-              </select>
-              <button onclick="takeSnapshot()" class="btn-secondary" title="Capturar Foto Instantânea">📸 Foto</button>
+              <button onclick="openExternalLive()" class="btn-secondary" title="Abrir em Nova Aba">↗️ Tela Cheia</button>
               <button onclick="triggerMotionAlert()" class="btn-danger" title="Disparar Alerta BPMS">🚨 Alerta</button>
             </div>
           </div>
@@ -378,11 +353,11 @@
 
         <div class="sidebar-card">
           <div class="sidebar-title">
-            <span>Câmeras Conectadas</span>
-            <button onclick="loadStreams()" class="btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.75rem;">🔄 Atualizar</button>
+            <span>Suas Câmeras</span>
+            <button onclick="renderAllCameras()" class="btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.75rem;">🔄 Atualizar</button>
           </div>
           <div class="camera-list" id="activeCamList">
-            <div style="color: var(--text-muted); font-size: 0.85rem; text-align: center; padding: 1.5rem 0;">Carregando câmeras...</div>
+            <!-- Renderizado dinamicamente -->
           </div>
           <button onclick="switchTab('discovery')" style="width: 100%; justify-content: center;">
             ➕ Conectar Nova Câmera
@@ -392,96 +367,48 @@
       </div>
     </section>
 
-    <!-- ABA 2: ADICIONAR / DESCOBERTA -->
+    <!-- ABA 2: ADICIONAR CÂMERAS -->
     <section id="tab-discovery" class="tab-content">
       
-      <!-- Formulário de Adição Direta com Modelos Pré-Configurados -->
-      <div class="manual-add-card">
-        <div>
-          <h2 style="font-size: 1.15rem; font-weight: 700; color: #fff;">Conectar Câmera Wi-Fi pelo Modelo / Aplicativo</h2>
-          <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 0.2rem;">
-            Selecione o aplicativo que você usa no celular para preencher automaticamente o formato RTSP correto.
-          </p>
+      <!-- Formulário Dedicado v720 / JXLCAM (Câmeras Lâmpada E27 / Mini A9) -->
+      <div class="v720-card">
+        <div class="v720-title">
+          <span>💡 Adicionar Câmera v720 / JXLCAM (Lâmpada E27 / A9)</span>
+          <span class="badge badge-purple">Suporte Oficial Naxclow</span>
         </div>
+        <p style="font-size: 0.85rem; color: #cbd5e1; line-height: 1.4;">
+          Para adicionar suas câmeras do app <strong>v720</strong>, abra o app no celular, clique no ícone de <strong>Compartilhar / Compartilhamento Temporário</strong> e cole o link ou código abaixo:
+        </p>
 
         <div class="camera-form">
           <div class="form-row">
             <div style="flex: 1;">
-              <label style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Nome Amigável:</label>
-              <input type="text" id="manual_name" placeholder="Ex: camera_portao" style="width: 100%;">
+              <label style="font-size: 0.75rem; color: #cbd5e1; display: block; margin-bottom: 0.25rem;">Nome da Câmera:</label>
+              <input type="text" id="v720_name" placeholder="Ex: Lampada_Garagem ou Lampada_Sala" style="width: 100%;">
             </div>
-            <div style="flex: 1;">
-              <label style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Aplicativo / Modelo:</label>
-              <select id="manual_brand" style="width: 100%;" onchange="applyBrandPreset()">
-                <option value="icsee">iCSee / Xiongmai (porta 554/onvif1)</option>
-                <option value="yoosee">Yoosee (porta 554/onvif1)</option>
-                <option value="tapo">TP-Link Tapo (porta 554/stream1)</option>
-                <option value="intelbras_mibo">Intelbras Mibo (IC3, iM3, iM4, iM5)</option>
-                <option value="v380">V380 / V380 Pro (porta 554/live/ch0)</option>
-                <option value="generic">Outra Câmera RTSP Genérica</option>
-              </select>
+            <div style="flex: 2;">
+              <label style="font-size: 0.75rem; color: #cbd5e1; display: block; margin-bottom: 0.25rem;">Link de Compartilhamento do v720:</label>
+              <input type="text" id="v720_link" placeholder="Cole o link https://h5v720app.naxclowyun.com/limitHome?code=..." style="width: 100%; color: #c084fc;">
             </div>
           </div>
 
-          <div class="form-row">
-            <div style="flex: 1;">
-              <label style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">IP da Câmera na Wi-Fi:</label>
-              <input type="text" id="manual_ip" placeholder="Ex: 192.168.3.150" style="width: 100%;" oninput="updateManualUrl()">
-            </div>
-            <div style="flex: 1;">
-              <label style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Usuário:</label>
-              <input type="text" id="manual_user" value="admin" placeholder="admin" style="width: 100%;" oninput="updateManualUrl()">
-            </div>
-            <div style="flex: 1;">
-              <label style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">Senha da Câmera / RTSP:</label>
-              <input type="password" id="manual_pass" placeholder="Senha do App" style="width: 100%;" oninput="updateManualUrl()">
-            </div>
-          </div>
-
-          <div>
-            <label style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">URL RTSP Gerada:</label>
-            <input type="text" id="manual_url" style="width: 100%; font-family: monospace; font-size: 0.8rem; color: #38bdf8;" readonly>
-          </div>
-
-          <button onclick="submitManualCamera()" style="margin-top: 0.5rem; justify-content: center; padding: 0.75rem;">
-            📹 Conectar Câmera e Assistir Vídeo
+          <button onclick="submitV720Camera()" style="background: #a855f7; color: #fff; margin-top: 0.5rem; justify-content: center; padding: 0.75rem;">
+            📹 Conectar Câmera v720 e Assistir
           </button>
         </div>
       </div>
 
-      <!-- Guia de Como Ativar RTSP nas Câmeras -->
+      <!-- Guia Explicativo v720 -->
       <div class="help-box">
-        <h3>💡 Por que a imagem não abre direto? Como ativar o RTSP no app da câmera:</h3>
-        <p style="margin-bottom: 0.5rem;">Câmeras Wi-Fi comerciais usam conexões de nuvem criptografadas e mantêm a porta RTSP local fechada por padrão por segurança. Para abrir no navegador:</p>
-        <ul style="padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.35rem;">
-          <li><strong>iCSee / Xiongmai:</strong> No app iCSee, vá em Configurações da Câmera &gt; Configurações Avançadas &gt; <em>Habilitar ONVIF</em> e defina uma senha.</li>
-          <li><strong>Yoosee:</strong> No app Yoosee, vá em Configurações &gt; Segurança &gt; <em>Senha de Conexão RTSP</em>.</li>
-          <li><strong>TP-Link Tapo:</strong> No app Tapo, Configurações da Câmera &gt; Configurações Avançadas &gt; <em>Conta da Câmera</em> (crie usuário e senha local).</li>
-          <li><strong>Intelbras Mibo (iM3, iM5, etc.):</strong> O usuário é <code>admin</code> e a senha é a <strong>Chave de Acesso</strong> escrita na etiqueta embaixo da câmera.</li>
-        </ul>
+        <h3>ℹ️ Como funcionam as câmeras v720 / JXLCAM:</h3>
+        <p style="margin-bottom: 0.5rem;">
+          Câmeras do modelo <strong>JXL (Lâmpada E27 / A9)</strong> utilizam o ecossistema fechado da <strong>Naxclow/v720</strong>. Elas não possuem servidor RTSP local na rede Wi-Fi, comunicando-se exclusivamente com a nuvem do fabricante.
+        </p>
+        <p>
+          Nosso PWA integra diretamente o reprodutor ao vivo em tempo real do <strong>v720</strong> através do código de compartilhamento, permitindo que você assista ao vídeo, movimente a câmera (PTZ) e veja todas as suas câmeras em uma única tela.
+        </p>
       </div>
 
-      <!-- Seção de Varredura Automática -->
-      <div class="discovery-header" style="margin-top: 2rem;">
-        <div>
-          <h2 style="font-size: 1.15rem; font-weight: 700;">Varredura de Dispositivos na Sub-rede</h2>
-          <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.2rem;">
-            Localiza dispositivos ativos na sub-rede para você identificar o endereço IP da sua câmera.
-          </p>
-        </div>
-        <div style="display: flex; gap: 0.5rem; align-items: center;">
-          <input type="text" id="subnetInput" value="192.168.3." placeholder="Sub-rede (ex: 192.168.3.)" style="width: 140px;">
-          <button id="btnScan" onclick="runDiscovery()">
-            <span id="scanSpinner" style="display: none;">⏳</span> 🔍 Escanear Rede
-          </button>
-        </div>
-      </div>
-
-      <div class="discovery-grid" id="discoveryResults">
-        <div style="grid-column: 1 / -1; text-align: center; padding: 2rem; color: var(--text-muted);">
-          Clique em <strong>"Escanear Rede"</strong> para varrer os IPs da rede local.
-        </div>
-      </div>
     </section>
 
     <!-- ABA 3: LOGS & EVENTOS -->
@@ -492,7 +419,7 @@
           <button onclick="clearLogs()" class="btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.75rem;">Limpar</button>
         </div>
         <div class="log-container" id="systemLogs">
-          <div>[INIT] Central de Vigilância FZLBPMS pronta.</div>
+          <div>[INIT] Central de Vigilância FZLBPMS iniciada com suporte a v720 e WebRTC.</div>
         </div>
       </div>
     </section>
@@ -501,10 +428,52 @@
   <div id="toast" class="toast">Mensagem do sistema</div>
 
   <script>
-    let activeStreamName = 'demo_test';
+    // Gerenciador de câmeras salvas
+    const STORAGE_KEY = 'fzlbpms_saved_cameras_v1';
+    
+    // Lista inicial de câmeras
+    let customCameras = [
+      {
+        id: 'v720_lampada_jxl',
+        name: 'Câmera Lâmpada JXL (v720)',
+        type: 'v720',
+        code: '028a13df11ffa0969f111998e901d7c8_0',
+        url: 'https://h5v720app.naxclowyun.com/limitHome/?code=028a13df11ffa0969f111998e901d7c8_0',
+        desc: 'Modelo JXL CFE0B-072247-VTLXG'
+      },
+      {
+        id: 'demo_test',
+        name: 'Stream de Teste Sintetizado',
+        type: 'webrtc',
+        url: '/api/cameras/api/stream.mp4?src=demo_test',
+        desc: 'Gerador de Padrão FFmpeg Local'
+      }
+    ];
+
+    let activeCam = customCameras[0];
     let peerConn = null;
-    const video = document.getElementById('streamPlayer');
+
+    const videoEl = document.getElementById('streamPlayer');
+    const iframeEl = document.getElementById('v720Player');
     const ph = document.getElementById('videoPlaceholder');
+
+    function loadSavedCameras() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            customCameras = parsed;
+          }
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function saveCameras() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(customCameras));
+    }
 
     function showToast(msg) {
       const t = document.getElementById('toast');
@@ -534,318 +503,176 @@
       if (activeBtn) activeBtn.classList.add('active');
     }
 
-    // --- CARREGAR STREAMS ATIVAS NO CAMEL ---
-    async function loadStreams() {
+    function renderAllCameras() {
       const container = document.getElementById('activeCamList');
-      try {
-        const res = await fetch('/fzlbpms/cameras/streams');
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const streams = await res.json();
-        const names = Object.keys(streams);
+      container.innerHTML = '';
 
-        if (names.length === 0) {
-          container.innerHTML = '<div style="color: var(--text-muted); font-size: 0.85rem; text-align: center; padding: 1.5rem 0;">Nenhuma câmera cadastrada.</div>';
-          return;
-        }
+      customCameras.forEach(cam => {
+        const item = document.createElement('div');
+        item.className = `camera-item ${cam.id === activeCam.id ? 'active' : ''}`;
+        item.onclick = () => selectCamera(cam.id);
 
-        container.innerHTML = '';
-        names.forEach(name => {
-          const item = document.createElement('div');
-          item.className = `camera-item ${name === activeStreamName ? 'active' : ''}`;
-          item.onclick = () => selectCamera(name);
-          
-          let urlDesc = 'Pronta';
-          if (streams[name].producers && streams[name].producers[0]) {
-            urlDesc = streams[name].producers[0].url;
-          }
+        const badgeType = cam.type === 'v720' ? '💡 v720 Nuvem' : '⚡ WebRTC';
 
-          item.innerHTML = `
-            <div>
-              <div class="camera-item-name">${name}</div>
-              <div class="camera-item-status" title="${urlDesc}">${urlDesc}</div>
-            </div>
-            ${name !== 'demo_test' ? `<button class="btn-danger" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" onclick="event.stopPropagation(); deleteStream('${name}')" title="Excluir">🗑️</button>` : ''}
-          `;
-          container.appendChild(item);
-        });
-
-        if (!activeStreamName && names.length > 0) {
-          selectCamera(names[0]);
-        }
-      } catch (err) {
-        logMsg(`Erro ao listar streams via Camel: ${err.message}`);
-        container.innerHTML = `<div style="color: var(--danger); font-size: 0.8rem; text-align: center;">Erro: ${err.message}</div>`;
-      }
-    }
-
-    // --- SELEÇÃO E REPRODUÇÃO DE CÂMERA ---
-    function selectCamera(name) {
-      activeStreamName = name;
-      document.getElementById('currentCamTitle').textContent = `Câmera: ${name}`;
-      document.getElementById('currentCamSub').textContent = `Transmitindo em tempo real via go2rtc Gateway`;
-      document.querySelectorAll('.camera-item').forEach(el => el.classList.remove('active'));
-      loadStreams();
-      playStream(name);
-    }
-
-    async function playStream(name) {
-      stopCurrentStream();
-      ph.classList.add('hidden');
-      const proto = document.getElementById('protocolSelect').value;
-
-      if (proto === 'fmp4') {
-        document.getElementById('playerBadge').textContent = 'fMP4';
-        video.src = `/api/cameras/api/stream.mp4?src=${encodeURIComponent(name)}`;
-        video.play().catch(e => {
-          showStreamError('Erro ao iniciar stream fMP4.');
-        });
-        logMsg(`Reproduzindo stream '${name}' via fMP4.`);
-        return;
-      }
-
-      document.getElementById('playerBadge').textContent = 'WebRTC (< 200ms)';
-      logMsg(`Iniciando handshake WebRTC para '${name}'...`);
-
-      peerConn = new RTCPeerConnection({
-        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+        item.innerHTML = `
+          <div>
+            <div class="camera-item-name">${cam.name}</div>
+            <div class="camera-item-status">${badgeType} • ${cam.desc || 'Ativa'}</div>
+          </div>
+          ${cam.id !== 'demo_test' ? `<button class="btn-danger" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" onclick="event.stopPropagation(); deleteCamera('${cam.id}')" title="Excluir">🗑️</button>` : ''}
+        `;
+        container.appendChild(item);
       });
+    }
 
-      peerConn.ontrack = (ev) => {
-        logMsg(`Vídeo WebRTC recebido para '${name}'!`);
-        ph.classList.add('hidden');
-        video.srcObject = ev.streams[0];
-      };
+    function selectCamera(id) {
+      const cam = customCameras.find(c => c.id === id) || customCameras[0];
+      activeCam = cam;
+      renderAllCameras();
 
-      peerConn.onconnectionstatechange = () => {
-        logMsg(`Estado WebRTC: ${peerConn.connectionState}`);
-        if (peerConn.connectionState === 'failed' || peerConn.connectionState === 'disconnected') {
-          showStreamError('Falha na conexão de vídeo WebRTC.');
-        }
-      };
+      document.getElementById('currentCamTitle').textContent = cam.name;
+      document.getElementById('currentCamSub').textContent = cam.type === 'v720' 
+        ? 'Transmissão em tempo real via Nuvem v720 (Naxclow)' 
+        : 'Transmissão local via go2rtc Gateway';
 
-      peerConn.addTransceiver('video', { direction: 'recvonly' });
-      peerConn.addTransceiver('audio', { direction: 'recvonly' });
-
-      try {
-        const offer = await peerConn.createOffer();
-        await peerConn.setLocalDescription(offer);
-
-        const res = await fetch(`/api/cameras/api/webrtc?src=${encodeURIComponent(name)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({ data: btoa(offer.sdp) })
-        });
-        
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status} retornado pelo go2rtc`);
-        }
-        
-        const answer = await res.json();
-        const sdp = atob(answer.sdp || answer.data || answer);
-        await peerConn.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp }));
-        logMsg(`SDP aplicado. Aguardando quadros de vídeo...`);
-
-        // Timeout para alertar se a câmera física não responder após 6s
-        setTimeout(() => {
-          if (!video.videoWidth && name !== 'demo_test') {
-            showStreamError(`A câmera '${name}' não está respondendo. Verifique o RTSP e credenciais.`);
-          }
-        }, 6000);
-
-      } catch (e) {
-        logMsg(`Falha no handshake WebRTC: ${e.message}`);
-        showStreamError(e.message);
+      const badge = document.getElementById('playerBadge');
+      if (cam.type === 'v720') {
+        badge.className = 'badge badge-purple';
+        badge.textContent = 'v720 Nuvem H5';
+        playV720Camera(cam);
+      } else {
+        badge.className = 'badge badge-info';
+        badge.textContent = 'WebRTC / fMP4';
+        playLocalStream(cam);
       }
     }
 
-    function showStreamError(msg) {
-      ph.classList.remove('hidden');
-      document.getElementById('phTitle').textContent = 'Sem Imagem da Câmera';
-      document.getElementById('phDesc').textContent = `O gateway não conseguiu obter vídeo do stream: ${msg}. Certifique-se de que o RTSP está habilitado no aplicativo da câmera e que o usuário e senha estão corretos.`;
+    function playV720Camera(cam) {
+      stopLocalStream();
+      videoEl.style.display = 'none';
+      ph.classList.add('hidden');
+      iframeEl.style.display = 'block';
+
+      logMsg(`Carregando player v720 para '${cam.name}': ${cam.url}`);
+      iframeEl.src = cam.url;
     }
 
-    function stopCurrentStream() {
+    function playLocalStream(cam) {
+      iframeEl.style.display = 'none';
+      iframeEl.removeAttribute('src');
+      videoEl.style.display = 'block';
+      ph.classList.add('hidden');
+
+      logMsg(`Reproduzindo stream local '${cam.name}' via go2rtc.`);
+      videoEl.src = `/api/cameras/api/stream.mp4?src=${encodeURIComponent(cam.id)}`;
+      videoEl.play().catch(e => {
+        ph.classList.remove('hidden');
+      });
+    }
+
+    function stopLocalStream() {
       if (peerConn) {
         peerConn.close();
         peerConn = null;
       }
-      if (video.srcObject) {
-        video.srcObject.getTracks().forEach(t => t.stop());
-        video.srcObject = null;
-      }
-      video.removeAttribute('src');
-      video.load();
+      videoEl.removeAttribute('src');
+      videoEl.load();
     }
 
-    function changeProtocol() {
-      if (activeStreamName) playStream(activeStreamName);
+    function reloadActiveCamera() {
+      if (activeCam) selectCamera(activeCam.id);
     }
 
-    // --- CONFIGURAÇÃO DE MODELOS / RTSP ---
-    function applyBrandPreset() {
-      updateManualUrl();
-    }
-
-    function updateManualUrl() {
-      const brand = document.getElementById('manual_brand').value;
-      const ip = document.getElementById('manual_ip').value.trim() || 'IP_DA_CAMERA';
-      const user = document.getElementById('manual_user').value.trim();
-      const pass = document.getElementById('manual_pass').value.trim();
-      const auth = (user && pass) ? `${encodeURIComponent(user)}:${encodeURIComponent(pass)}@` : '';
-
-      let path = 'live';
-      if (brand === 'icsee' || brand === 'yoosee') path = 'onvif1';
-      else if (brand === 'tapo') path = 'stream1';
-      else if (brand === 'intelbras_mibo') path = 'cam/realmonitor?channel=1&subtype=0';
-      else if (brand === 'v380') path = 'live/ch0';
-
-      document.getElementById('manual_url').value = `rtsp://${auth}${ip}:554/${path}`;
-    }
-
-    async function submitManualCamera() {
-      const name = document.getElementById('manual_name').value.trim() || `cam_${Date.now().toString().slice(-4)}`;
-      const url = document.getElementById('manual_url').value.trim();
-      const ip = document.getElementById('manual_ip').value.trim();
-
-      if (!ip || ip === 'IP_DA_CAMERA') {
-        return showToast('Por favor, informe o IP da câmera na sua rede Wi-Fi.');
-      }
-
-      showToast(`Conectando ${name}...`);
-      logMsg(`Registrando câmera '${name}' no Camel com URL: ${url}`);
-
-      try {
-        const res = await fetch('/fzlbpms/cameras/streams', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, src: url })
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        showToast(`Câmera '${name}' cadastrada!`);
-        switchTab('viewer');
-        await loadStreams();
-        selectCamera(name);
-      } catch (e) {
-        showToast(`Erro ao conectar: ${e.message}`);
-        logMsg(`Erro ao conectar câmera: ${e.message}`);
+    function openExternalLive() {
+      if (activeCam && activeCam.type === 'v720') {
+        window.open(activeCam.url, '_blank');
+      } else {
+        window.open(`/cameras/`, '_blank');
       }
     }
 
-    // --- DESCOBERTA AUTOMÁTICA ---
-    async function runDiscovery() {
-      const subnet = document.getElementById('subnetInput').value.trim() || '192.168.3.';
-      const btn = document.getElementById('btnScan');
-      const spinner = document.getElementById('scanSpinner');
-      const grid = document.getElementById('discoveryResults');
+    function submitV720Camera() {
+      let name = document.getElementById('v720_name').value.trim() || `Lampada_v720_${customCameras.length + 1}`;
+      let rawLink = document.getElementById('v720_link').value.trim();
 
-      btn.disabled = true;
-      spinner.style.display = 'inline';
-      grid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; padding: 2rem; color: var(--accent);">Varrendo sub-rede ' + subnet + '0/24... Isso leva cerca de 2 segundos.</div>';
-      logMsg(`Iniciando escaneamento de rede na sub-rede ${subnet}...`);
+      if (!rawLink) {
+        return showToast('Por favor, cole o link ou código de compartilhamento do app v720.');
+      }
 
-      try {
-        const res = await fetch(`api/discover.php?subnet=${encodeURIComponent(subnet)}`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        logMsg(`Escaneamento concluído: ${data.count} dispositivos encontrados.`);
-
-        if (!data.devices || data.devices.length === 0) {
-          grid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; padding: 2rem; color: var(--text-muted);">Nenhum dispositivo encontrado nesta sub-rede.</div>';
-          return;
+      let code = rawLink;
+      if (rawLink.includes('code=')) {
+        try {
+          const urlObj = new URL(rawLink);
+          code = urlObj.searchParams.get('code');
+        } catch (e) {
+          const m = rawLink.match(/code=([^&]+)/);
+          if (m) code = m[1];
         }
-
-        grid.innerHTML = '';
-        data.devices.forEach(dev => {
-          const card = document.createElement('div');
-          card.className = 'discovered-card';
-          
-          let portChips = dev.open_ports.map(p => `<span class="port-chip">${p}</span>`).join(' ');
-
-          card.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-              <div>
-                <div style="font-size: 1.1rem; font-weight: 700; color: #fff;">${dev.ip}</div>
-                <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem;">${dev.device_type}</div>
-              </div>
-              <span class="badge ${dev.is_camera ? 'badge-success' : 'badge-warning'}">
-                ${dev.is_camera ? '📹 Câmera' : 'Outro Dispositivo'}
-              </span>
-            </div>
-
-            <div style="font-size: 0.75rem; color: var(--text-muted);">Portas Abertas: ${portChips}</div>
-
-            <button onclick="fillManualForm('${dev.ip}')" class="btn-secondary" style="width: 100%; justify-content: center; font-size: 0.8rem;">
-              ⚙️ Usar este IP no Formulário
-            </button>
-          `;
-          grid.appendChild(card);
-        });
-      } catch (err) {
-        logMsg(`Erro na descoberta: ${err.message}`);
-        grid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; padding: 2rem; color: var(--danger);">Falha ao escanear rede: ${err.message}</div>`;
-      } finally {
-        btn.disabled = false;
-        spinner.style.display = 'none';
       }
-    }
 
-    function fillManualForm(ip) {
-      document.getElementById('manual_ip').value = ip;
-      document.getElementById('manual_name').value = `cam_${ip.replace(/\./g, '_')}`;
-      updateManualUrl();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      showToast(`IP ${ip} inserido no formulário.`);
-    }
+      const finalUrl = `https://h5v720app.naxclowyun.com/limitHome/?code=${code}`;
+      const newId = `v720_${code.slice(0, 8)}`;
 
-    async function deleteStream(name) {
-      if (!confirm(`Deseja realmente desconectar a câmera '${name}'?`)) return;
-      try {
-        const res = await fetch(`/fzlbpms/cameras/streams?name=${encodeURIComponent(name)}`, {
-          method: 'DELETE'
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        showToast(`Câmera '${name}' removida.`);
-        logMsg(`Câmera '${name}' deletada.`);
-        if (activeStreamName === name) {
-          selectCamera('demo_test');
-        }
-        await loadStreams();
-      } catch (err) {
-        showToast(`Erro ao remover câmera: ${err.message}`);
+      // Se já existir, atualiza
+      const existingIdx = customCameras.findIndex(c => c.id === newId);
+      const camObj = {
+        id: newId,
+        name: name,
+        type: 'v720',
+        code: code,
+        url: finalUrl,
+        desc: `Código: ${code.slice(0, 16)}...`
+      };
+
+      if (existingIdx >= 0) {
+        customCameras[existingIdx] = camObj;
+      } else {
+        customCameras.unshift(camObj);
       }
+
+      saveCameras();
+      showToast(`Câmera '${name}' adicionada com sucesso!`);
+      logMsg(`Nova câmera v720 registrada: ${name}`);
+
+      document.getElementById('v720_name').value = '';
+      document.getElementById('v720_link').value = '';
+
+      switchTab('viewer');
+      selectCamera(newId);
     }
 
-    function takeSnapshot() {
-      if (!activeStreamName) return showToast('Selecione uma câmera primeiro.');
-      const snapshotUrl = `/api/cameras/api/frame.jpeg?src=${encodeURIComponent(activeStreamName)}&t=${Date.now()}`;
-      window.open(snapshotUrl, '_blank');
-      logMsg(`Foto instantânea capturada de '${activeStreamName}'.`);
+    function deleteCamera(id) {
+      if (!confirm('Deseja realmente remover esta câmera?')) return;
+      customCameras = customCameras.filter(c => c.id !== id);
+      saveCameras();
+      showToast('Câmera removida.');
+      selectCamera(customCameras[0].id);
     }
 
     async function triggerMotionAlert() {
-      if (!activeStreamName) return showToast('Selecione uma câmera primeiro.');
       try {
         const res = await fetch('/fzlbpms/cameras/events', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            cameraId: activeStreamName,
+            cameraId: activeCam.id,
+            cameraName: activeCam.name,
             type: 'motion_detected',
-            details: 'Movimento disparado pelo PWA'
+            details: 'Alerta acionado manualmente no PWA'
           })
         });
         const data = await res.json();
-        showToast(`Alerta enviado ao Camel e registrado!`);
-        logMsg(`Alerta enviado: ${JSON.stringify(data)}`);
+        showToast('Alerta enviado com sucesso ao Camel!');
+        logMsg(`Alerta registrado no Camel: ${JSON.stringify(data)}`);
       } catch (e) {
-        showToast(`Erro ao disparar alerta: ${e.message}`);
+        showToast(`Erro ao enviar alerta: ${e.message}`);
       }
     }
 
     window.addEventListener('DOMContentLoaded', () => {
-      updateManualUrl();
-      loadStreams();
-      playStream('demo_test');
+      loadSavedCameras();
+      renderAllCameras();
+      selectCamera(customCameras[0].id);
     });
   </script>
 </body>

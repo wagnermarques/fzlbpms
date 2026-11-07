@@ -12,4 +12,5 @@ webrtc:
   listen: ":8555"
 
 streams:
-  demo_test: ffmpeg:test
+  demo_test:
+    - exec:ffmpeg -re -f lavfi -i testsrc=size=1280x720:rate=25 -vcodec libx264 -pix_fmt yuv420p -tune zerolatency -f rtsp {output}

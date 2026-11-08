@@ -252,11 +252,11 @@
     # ------------------------------------------------------------------
     # 7. DNS & Host Resolution (/etc/hosts)
     # ------------------------------------------------------------------
-    - name: Map fzlbpms.local to 127.0.0.1 in /etc/hosts
+    - name: Map fzlbpms.local and fzlbpms.com.br to 127.0.0.1 in /etc/hosts
       become: true
       ansible.builtin.lineinfile:
         path: /etc/hosts
-        line: "127.0.0.1 fzlbpms.local"
+        line: "127.0.0.1 fzlbpms.local fzlbpms.com.br"
         regexp: '^127\.0\.0\.1\s+.*fzlbpms\.local.*$'
         state: present
 

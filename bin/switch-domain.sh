@@ -162,6 +162,8 @@ sync_mkcert_ca() {
 if [ "$DOMAIN" = "fzlbpms.local" ]; then
     ensure_etc_hosts "$DOMAIN"
     sync_mkcert_ca
+else
+    ensure_etc_hosts "$DOMAIN"
 fi
 
 # Both fzlbpms.local and fzlbpms.com.br strictly use HTTPS.

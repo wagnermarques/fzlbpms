@@ -954,6 +954,35 @@ services:
     networks:
       - fzl-network
 
+  # Local A9 / V720 / Naxclow Camera Server Emulator
+  # Intercepts proprietary camera streams and converts them to local RTSP and MJPEG
+  fzl-a9cam:
+    image: ghcr.io/dbuezas/amd64-a9-cam:latest
+    container_name: fzl-a9cam
+    restart: unless-stopped
+    command: -host 192.168.3.79 -http :8089 -ui :8557 -rtsp :8556 -port 6123 -log info
+    ports:
+      - "8089:8089"                          # Camera bootstrap/HTTP API
+      - "8557:8557"                          # WebUI & MJPEG stream
+      - "8556:8556"                          # Local RTSP stream
+      - "6123:6123/tcp"                      # Camera command & control
+      - "6123:6123/udp"                      # Camera video/audio packets
+    networks:
+      - fzl-network
+
+  # Local DNS Interceptor for Cloud Camera redirection
+  fzl-dns:
+    build:
+      context: ./containers/fzl-dns
+    image: fzl-dns:0.0.1
+    container_name: fzl-dns
+    restart: unless-stopped
+    ports:
+      - "192.168.3.79:53:53/udp"
+      - "192.168.3.79:53:53/tcp"
+    networks:
+      - fzl-network
+
 networks:
   fzl-network:
     driver: bridge

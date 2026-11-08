@@ -325,6 +325,9 @@
             <!-- Video Player nativo para WebRTC / RTSP (demo_test e outras câmeras) -->
             <video id="streamPlayer" style="display: none;" autoplay playsinline muted></video>
 
+            <!-- Image Player nativo para MJPEG Direto do a9cam (Opção 2 - Sem Nuvem) -->
+            <img id="mjpegPlayer" style="display: none; width: 100%; height: 100%; object-fit: contain; background: #000;" alt="Stream Local a9cam">
+
             <!-- Placeholder informativo -->
             <div id="videoPlaceholder" class="video-placeholder hidden">
               <div style="font-size: 2.2rem; margin-bottom: 0.5rem;">⚠️</div>
@@ -369,6 +372,39 @@
 
     <!-- ABA 2: ADICIONAR CÂMERAS -->
     <section id="tab-discovery" class="tab-content">
+
+      <!-- Card Servidor Local a9cam (Opção 2 - 100% Local 24/7 sem Nuvem) -->
+      <div class="card" style="border: 1px solid #10b981; background: rgba(16, 185, 129, 0.08); margin-bottom: 1.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+          <span style="font-weight: 700; color: #10b981; font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem;">
+            🟢 Servidor Local a9cam ATIVO (Opção 2)
+          </span>
+          <span class="badge" style="background: #059669; color: #fff;">Zero Nuvem • Sem Expiração</span>
+        </div>
+        <p style="font-size: 0.85rem; color: #cbd5e1; line-height: 1.4; margin-bottom: 0.75rem;">
+          Os serviços <strong>fzl-a9cam</strong> e <strong>fzl-dns</strong> estão ativos no servidor. O interceptador DNS local redireciona o tráfego das câmeras A9 e V720 para transmissão local contínua 24/7.
+        </p>
+
+        <!-- Status de Conexão das Câmeras no a9cam -->
+        <div style="background: #1e293b; border-radius: 8px; padding: 0.85rem; margin-bottom: 0.75rem; border: 1px solid #334155;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+            <span style="font-size: 0.85rem; font-weight: 600; color: #38bdf8;">📡 Câmeras A9 Conectadas ao Servidor Local:</span>
+            <button onclick="checkA9CamList()" class="btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.6rem;">🔄 Atualizar</button>
+          </div>
+          <div id="a9cam_list_container" style="font-size: 0.85rem; color: #94a3b8;">
+            <em>Aguardando conexão das câmeras A9 / V720...</em>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <a href="/a9cam/" target="_blank" class="nav-btn" style="background: #0f766e; color: #fff; text-decoration: none; padding: 0.5rem 1rem; border-radius: 6px; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.4rem;">
+            🖥️ Painel a9cam Dedicado
+          </a>
+          <button onclick="openDnsInstructions()" class="btn-secondary" style="font-size: 0.85rem; padding: 0.5rem 1rem;">
+            📖 Instruções de DNS no Roteador
+          </button>
+        </div>
+      </div>
       
       <!-- Formulário Dedicado v720 / JXLCAM (Câmeras Lâmpada E27 / Mini A9) -->
       <div class="v720-card">
@@ -455,6 +491,7 @@
 
     const videoEl = document.getElementById('streamPlayer');
     const iframeEl = document.getElementById('v720Player');
+    const mjpegEl = document.getElementById('mjpegPlayer');
     const ph = document.getElementById('videoPlaceholder');
 
     function loadSavedCameras() {
@@ -540,6 +577,11 @@
         badge.className = 'badge badge-purple';
         badge.textContent = 'v720 Nuvem H5';
         playV720Camera(cam);
+      } else if (cam.type === 'mjpeg') {
+        badge.className = 'badge badge-success';
+        badge.style.background = '#059669';
+        badge.textContent = 'a9cam Local 24/7';
+        playMjpegStream(cam);
       } else {
         badge.className = 'badge badge-info';
         badge.textContent = 'WebRTC / fMP4';
@@ -550,6 +592,7 @@
     function playV720Camera(cam) {
       stopLocalStream();
       videoEl.style.display = 'none';
+      if (mjpegEl) mjpegEl.style.display = 'none';
       ph.classList.add('hidden');
       iframeEl.style.display = 'block';
 
@@ -557,9 +600,23 @@
       iframeEl.src = cam.url;
     }
 
+    function playMjpegStream(cam) {
+      stopLocalStream();
+      iframeEl.style.display = 'none';
+      iframeEl.removeAttribute('src');
+      videoEl.style.display = 'none';
+      if (mjpegEl) {
+        mjpegEl.style.display = 'block';
+        mjpegEl.src = cam.url;
+      }
+      ph.classList.add('hidden');
+      logMsg(`Reproduzindo stream MJPEG local a9cam: ${cam.url}`);
+    }
+
     function playLocalStream(cam) {
       iframeEl.style.display = 'none';
       iframeEl.removeAttribute('src');
+      if (mjpegEl) mjpegEl.style.display = 'none';
       videoEl.style.display = 'block';
       ph.classList.add('hidden');
 
@@ -577,6 +634,9 @@
       }
       videoEl.removeAttribute('src');
       videoEl.load();
+      if (mjpegEl) {
+        mjpegEl.removeAttribute('src');
+      }
     }
 
     function reloadActiveCamera() {
@@ -669,10 +729,76 @@
       }
     }
 
+    async function checkA9CamList() {
+      const container = document.getElementById('a9cam_list_container');
+      if (!container) return;
+      try {
+        const res = await fetch('/api/a9cam/dev/list');
+        const cams = await res.json();
+        if (!cams || cams.length === 0) {
+          container.innerHTML = '<span style="color: #94a3b8;">Nenhuma câmera A9 conectada no momento. (Configure o DNS no roteador apontando para <strong>192.168.3.79</strong> e reinicie as câmeras).</span>';
+          return;
+        }
+        let html = '<div style="display: grid; gap: 0.5rem;">';
+        cams.forEach(c => {
+          html += `
+            <div style="background: #0f172a; padding: 0.6rem; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #334155;">
+              <div>
+                <strong style="color: #38bdf8;">📷 Câmera UID: ${c.uid}</strong>
+                <span style="font-size: 0.75rem; color: #94a3b8; margin-left: 0.5rem;">IP: ${c.host}</span>
+                ${c.info && c.info.version ? `<span style="font-size: 0.7rem; color: #64748b; margin-left: 0.3rem;">(fw ${c.info.version})</span>` : ''}
+              </div>
+              <div style="display: flex; gap: 0.4rem;">
+                <button onclick="addLocalA9Camera('${c.uid}', '${c.host}')" style="background: #10b981; color: #fff; font-size: 0.75rem; padding: 0.3rem 0.6rem;">
+                  📺 Assistir no PWA
+                </button>
+                <button onclick="fetch('/api/a9cam/dev/${c.uid}/cmd?code=299&reboot=1'); showToast('Comando de Reboot enviado!');" class="btn-secondary" style="font-size: 0.75rem; padding: 0.3rem 0.6rem;">
+                  🔄 Reboot
+                </button>
+              </div>
+            </div>
+          `;
+        });
+        html += '</div>';
+        container.innerHTML = html;
+      } catch (e) {
+        container.innerHTML = `<span style="color: #ef4444;">Erro ao verificar /api/a9cam/dev/list: ${e.message}</span>`;
+      }
+    }
+
+    function addLocalA9Camera(uid, host) {
+      const newId = `a9_${uid}`;
+      const mjpegUrl = `/api/a9cam/dev/${uid}/live?raw`;
+      const camObj = {
+        id: newId,
+        name: `A9 Mini (${uid})`,
+        type: 'mjpeg',
+        url: mjpegUrl,
+        desc: `IP ${host} • Local 24/7 (a9cam)`
+      };
+      const idx = customCameras.findIndex(c => c.id === newId);
+      if (idx >= 0) {
+        customCameras[idx] = camObj;
+      } else {
+        customCameras.unshift(camObj);
+      }
+      saveCameras();
+      renderAllCameras();
+      selectCamera(newId);
+      switchTab('viewer');
+      showToast(`Câmera local ${uid} conectada ao visualizador!`);
+    }
+
+    function openDnsInstructions() {
+      alert(`INSTRUÇÕES DE DNS LOCAL (Modem/Roteador Claro 192.168.3.38):\n\n1. Acesse o painel do seu roteador (geralmente http://192.168.3.38).\n2. Vá em Configurações de Rede / LAN / DHCP.\n3. Altere o Servidor DNS Primário para: 192.168.3.79 (IP deste servidor).\n4. Salve as configurações e reinicie as câmeras.\n\nQuando as câmeras ligarem, elas se conectarão diretamente a este servidor a9cam sem passar pela nuvem!`);
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
       loadSavedCameras();
       renderAllCameras();
       selectCamera(customCameras[0].id);
+      checkA9CamList();
+      setInterval(checkA9CamList, 5000);
     });
   </script>
 </body>

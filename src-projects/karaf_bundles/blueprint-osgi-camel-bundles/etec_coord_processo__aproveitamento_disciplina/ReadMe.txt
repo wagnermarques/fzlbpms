@@ -43,8 +43,8 @@ REST API (Jetty port 9092):
 Example POST body:
 
     {
-      "studentName": "Fábio Assato Rossi",
-      "studentRm": "26375",
+      "studentName": "Estudante Exemplo",
+      "studentRm": "00001",
       "teacherPresident": "Wagner França Marques",
       "teacherMember1": "Ralf Gerônimo",
       "teacherMember2": "João Paulo Frias",

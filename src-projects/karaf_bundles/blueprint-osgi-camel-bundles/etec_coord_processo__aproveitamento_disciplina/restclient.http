@@ -11,8 +11,8 @@
 # ---------------------------------------------------------------------------
 
 :base-url               = http://localhost:9092
-:student-name           = Fábio Assato Rossi
-:student-rm             = 26375
+:student-name           = Estudante Exemplo
+:student-rm             = 00001
 :teacher-president      = Wagner França Marques
 :teacher-member-1       = Ralf Gerônimo
 :teacher-member-2       = João Paulo Frias

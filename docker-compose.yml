@@ -669,7 +669,8 @@ services:
       # exchange calls to https://fzlbpms.local (Keycloak).
       - ./containers/fzl-flowable-ui/certs:/run/mkcert-certs:ro
       # CSVs the moodle-provision-courses process reads (Groovy script task).
-      - ./workspaces/fzlcoord/csvs-2026Sem2:/opt/fzlbpms/csvs:ro
+      # Uses src-projects/karaf_input_dir (no student PII, unlike workspaces/fzlcoord).
+      - ./src-projects/karaf_input_dir:/opt/fzlbpms/csvs:ro
     entrypoint:
       - sh
       - -c

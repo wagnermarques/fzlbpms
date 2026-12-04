@@ -90,14 +90,14 @@ auto-save-list/
 tramp
 .\#*
 
-# Docker
+# Docker / environment files (keep only templates)
+.env
 **/.env
-.env.local
-.env.development
-.env.test
-.env.production
-.env.dev
-.env.prod
+.env.*
+**/.env.*
+!.env.template
+!**/.env.template
+!**/.env-template
 
 # Java
 *.class
@@ -163,7 +163,6 @@ docs/_build/
 .ipynb_checkpoints
 *.ipynb
 *.pyc
-.env
 .venv
 env/
 venv/
@@ -230,12 +229,6 @@ Thumbs.db
 pg_dump_moodle.dump
 containers/fzl-ia-sdks-python/main (copiar 1).py
 
-src-projects/.env
-src-projects/.env.local
-src-projects/.env.development
-src-projects/.env.test
-src-projects/.env.production
-
 src-projects/var_www/html/moodle
 src-projects/var_www/html/moodle_copy
 src-projects/moodle_plugins
@@ -252,10 +245,11 @@ bin/azure
 containers/fzl-karaf-camel-integration/custom_karaf_etc/etc-from-4.4.7/users.properties
 .playwright-mcp
 
-# Real student rosters (names/PII) — kept locally for coordination work but
-# never committed. Purged from git history entirely on 2026-09-01 after
-# being accidentally pushed; do not re-add.
-workspaces/fzlcoord/csvs-listas-de-alunos/
+# Coordination workspace & student/teacher CSVs (personal data / PII —
+# kept locally only, never committed to this public repository).
+workspaces/fzlcoord/
+workspaces/etec-coord-workspace/karaf_input_files/email-enviar/*.csv
+workspaces/moodle-workspace/temp/
 /workspaces/prof-workspace/
 
 

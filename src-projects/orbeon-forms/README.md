@@ -21,8 +21,8 @@ Os formulários mapeiam diretamente para o contrato JSON esperado por:
 
 ```json
 {
-  "studentName": "Fábio Assato Rossi",
-  "studentRm": "26375",
+  "studentName": "Estudante Exemplo",
+  "studentRm": "00001",
   "teacherPresident": "Wagner França Marques",
   "teacherMember1": "Ralf Gerônimo",
   "teacherMember2": "João Paulo Frias",

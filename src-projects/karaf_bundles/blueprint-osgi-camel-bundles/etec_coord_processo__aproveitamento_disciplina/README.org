@@ -47,8 +47,8 @@ variables.
 Example using the current workspace files:
 
 #+begin_src bash
-export FZLBPMS_APROVEITAMENTO_TEMPLATE_PARECER="/home/wgn/mnt/ext4/Projects-Srcs/Projects-Srcs-FzlSoft/fzlbpms/workspaces/etec-coord-workspace/documentos-templates/doc_aproveitamento_disciciplina/02_Doc_13_1_anexo_I_Parecer_da_Comissão_FabioAssatoRossi_RM26375.docx"
-export FZLBPMS_APROVEITAMENTO_TEMPLATE_DESPACHO="/home/wgn/mnt/ext4/Projects-Srcs/Projects-Srcs-FzlSoft/fzlbpms/workspaces/etec-coord-workspace/documentos-templates/doc_aproveitamento_disciciplina/06 Doc 13.2_anexo II - Despacho-FabioAssatoRossi-26375.docx"
+export FZLBPMS_APROVEITAMENTO_TEMPLATE_PARECER="/path/to/fzlbpms/workspaces/etec-coord-workspace/documentos-templates/doc_aproveitamento_disciciplina/Doc_13_1_anexo_I_Parecer_da_Comissao_Template.docx"
+export FZLBPMS_APROVEITAMENTO_TEMPLATE_DESPACHO="/path/to/fzlbpms/workspaces/etec-coord-workspace/documentos-templates/doc_aproveitamento_disciciplina/Doc_13_2_anexo_II_Despacho_Template.docx"
 #+end_src
 
 * Optional configuration

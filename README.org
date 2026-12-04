@@ -1,224 +1,166 @@
 #+Title: fzlbpms
 #+SEQ_TODO: todo(d) maybe(m) onwork(o)
 
-This is a project with BPMS in mind
+* Overview
 
-BPMS is a environment where you design some kind of diagram like BPMN
-or a some graph or other that represent a design of workflow that can
-be instantiated.
+*fzlbpms* (FZL Business Process Management System) is a container-based platform
+for designing, deploying, and running business processes and institutional
+applications around an OSGi / Apache Karaf / Apache Camel integration backbone.
 
-The workflow represent, in general, a business process or just a
-sequence of steps of web services or code to be processed.
+Core components:
 
-With this mindset, this project is a set of containers and softwares
-tools to acomplish this task
+- *Edge & SSO:* ~fzl-nginx~ (HTTP :80 / local HTTPS :443 via ~mkcert~, or
+  Cloudflare Tunnel via ~fzl-cloudflared~), *Keycloak 26* (~fzl-keycloak~ at
+  ~/auth/~), and ~fzl-oauth2-proxy~ gating admin/IDE/modeling tools.
+- *BPM & Visual Forms:* *Flowable 6.7.2* (~fzl-flowable-ui~ wired to Keycloak
+  OIDC), *BPMN Drawer* (~fzl-bpmn-drawer~ at ~/bpmndrawer/~ with PostgreSQL
+  persistence), and *Orbeon Forms CE* (~fzl-orbeon~ at ~/orbeon/~ for Form
+  Builder / Form Runner human-task forms).
+- *Integration Backbone:* *Apache Karaf 4.4.7 / Apache Camel 3.21*
+  (~fzl-karaf-camel-integration~) running Blueprint XML routes and Java OSGi
+  bundles (~bpmndrawer~, ~orbeonforms~, ~chamadasonline~, ~evasaoescolar~,
+  ~aproveitamento-docs~, ~tasktoday~, ~contatemeantes~, ~processadordearquivos~).
+- *Admin Portals:*
+  - *Web SPA:* ~src-projects/fzlbpmsadmin-web/~ (Angular 20, built into
+    ~fzl-nginx~ at ~/fzlbpmsadmin/~) for process diagrams/instances, Orbeon-backed
+    task inbox, Keycloak user management, organization provisioning, and
+    runtime settings.
+  - *Desktop GUI:* ~src-projects/fzlbpmsadmin/~ (Tauri v2: Rust + Angular).
+- *Web / PHP & Moodle:* ~fzl-php8.5-fpm~ (plus ~fzl-php8.3-fpm~ and
+  ~fzl-php8.1-fpm~), ~fzl-postgresql~, ~fzl-mysql~, and one-shot idempotent
+  Moodle installer/OIDC/webservice provisioners.
+- *Browser IDE & DevOps:* *Eclipse Theia* (~fzl-theia~ at ~/theia/~ with custom
+  BPMN editor plugin), *Nexus 3* (~fzl-nexus~), *GitLab CE*, *Elasticsearch /
+  Kibana*, *Portainer*, *phpMyAdmin*, *Fakemail*, and Maven parent/archetype
+  templates (~src-projects/mvn-artifacts/~).
 
+* License & Notice
 
+*fzlbpms* is licensed under the *GNU Affero General Public License v3.0 or later*
+([[file:LICENSE][LICENSE]]). See [[file:NOTICE][NOTICE]] for copyright attribution, third-party license
+exceptions (including Eclipse Theia under EPL-2.0, Theia plugins under
+Apache-2.0, ~fzlparent_m2t~ under EPL-1.0, and third-party institutional
+documents), and [[file:documentation/licensing-review.org][documentation/licensing-review.org]] for details.
 
-* Usage in develpment
+* Prerequisites & Host Onboarding
 
-1) install: git, docker and docker compose tools nodejs npm 
+On a fresh clone (Fedora Workstation, Debian/Ubuntu, or Alpine), run the host
+onboarding playbook or set up the prerequisites manually:
 
-2) clone the fzlbmps repo
+1. Install Git, Docker Engine, Docker Compose v2, Python >= 3.11 (~tomllib~),
+   and (for desktop/plugin builds) Node.js/npm and Rust.
+2. Run the Ansible onboarding playbook (installs/configures Docker, btrfs driver
+   on Fedora, SELinux labels on ~containers/~ and ~src-projects/~, ~/etc/hosts~
+   for ~fzlbpms.local~, generates ~FZL_KARAF_PASSWORD~ in ~.env~, and issues
+   ~mkcert~ local TLS certificates):
 
-I'm on a debian 13 virtual machine... so I've cloned the fzlbpms with
-this command below...
+   #+begin_src bash
+   ansible-playbook -i ansible/inventory.ini ansible/setup-project.yml -K
+   #+end_src
 
-mkdir -p  $HOME/mvn/kvm_share/
+   See [[file:documentation/fresh-clone-first-run.org][documentation/fresh-clone-first-run.org]] for first-run troubleshooting,
+   including ~./bin/docker-dns-preflight.sh~ for BuildKit DNS checks.
 
-cd $HOME/mvn/kvm_share/
+3. Review ~.env~ (bootstrapped automatically from [[file:.env.template][.env.template]] by
+   ~setup-project.yml~ or ~./bin/run-stack.sh~) and replace all ~changeme~
+   secrets before exposing any service beyond your machine.
 
-git clone https://github.com/wagnermarques/fzlbpms.git
+* Usage in Development
 
-cd fzlbpms
+** Running Container Stacks (~run-stack.sh~)
 
-3) starts the containers nginx, php8.3-fpm and postgresql
+Stack profiles are defined in [[file:run-stack.toml][run-stack.toml]] and orchestrated via
+[[file:bin/run-stack.sh][bin/run-stack.sh]]:
 
-   docker compose up --build fzl-nginx fzl-php8.3-fpm fzl-postgresql
+#+begin_src bash
+# List available stacks (basic, web, integration, bpm, sso, ide, forms, fzlbpms, all, ...)
+./bin/run-stack.sh --list
 
-4) acessing the php test page from nginx and php8.3
-   
-accessing in the browser:
+# Optional DNS check before building images
+./bin/docker-dns-preflight.sh
 
-http://localhost
+# Start the core platform (nginx, php, postgres, moodle provisioners, karaf,
+# keycloak, flowable, bpmn-drawer, orbeon, theia + oauth2-proxy)
+./bin/run-stack.sh basic
 
-
-
-
-http://localhost/teste/
-
-
-5) Starts the admin gui
-
-Admin Gui is a tauri (like Electron) desktop application, somethink
-like vscode arquitecture. It is a tauri that shows angular with a rust
-backend process.
-
-so install rust. Here we are using debian 13
-
-#+name: 
-#+begin_src shell
-sudo apt update
-sudo apt install curl build-essential
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-source $HOME/.cargo/env
-rustc --version
-cargo --version
+# Or start everything needed day-to-day / stop a stack
+./bin/run-stack.sh fzlbpms
+./bin/run-stack.sh --down basic
 #+end_src
 
-Now, starts the admingui app
+Use ~./bin/switch-domain.sh fzlbpms.local~ or ~./bin/switch-domain.sh
+fzlbpms.com.br~ to switch Keycloak/Moodle/Flowable domain settings (note that
+~fzl-cloudflared~ only starts when ~FZL_PUBLIC_HOSTNAME=fzlbpms.com.br~).
 
-#+name: 
-#+begin_src shell
-   wgn@debian:~/mvn/kvm_share/fzlbpms$ pwd
-  /home/wgn/mvn/kvm_share/fzlbpms
-  wgn@debian:~/mvn/kvm_share/fzlbpms$ cd src-projects/
-  fzlbpmsadmin/  karaf_bundles/ karaf_sources/ mvn-artifacts/ var_www/       
-  wgn@debian:~/mvn/kvm_share/fzlbpms$ cd src-projects/fzlbpmsadmin/
-  angular-ui/ gen/        icons/      src/        
-  wgn@debian:~/mvn/kvm_share/fzlbpms$ cd src-projects/fzlbpmsadmin/angular-ui/
-  .gemini/ public/  src/     
-  wgn@debian:~/mvn/kvm_share/fzlbpms$ cd src-projects/fzlbpmsadmin/angular-ui/
-  wgn@debian:~/mvn/kvm_share/fzlbpms/src-projects/fzlbpmsadmin/angular-ui$ npm install
-  wgn@debian:~/mvn/kvm_share/fzlbpms/src-projects/fzlbpmsadmin/angular-ui$ npm run tauri:dev
+** Key Endpoints (via ~fzl-nginx~ on ~https://fzlbpms.local~)
 
+| Application / Service       | URL (through nginx)                          | Direct Container Port (env) |
+|-----------------------------+----------------------------------------------+-----------------------------|
+| Admin Portal (SPA)          | =https://fzlbpms.local/fzlbpmsadmin/=        | —                           |
+| Moodle                      | =https://fzlbpms.local/moodle/=              | —                           |
+| Flowable UI                 | =https://fzlbpms.local/flowable-ui/=         | =:8080= (=FZL_FLOWABLE_UI_PORT=) |
+| BPMN Drawer                 | =https://fzlbpms.local/bpmndrawer/=          | =:8085= (=FZL_BPMN_DRAWER_PORT=) |
+| Orbeon Forms                | =https://fzlbpms.local/orbeon/=              | =:8890= (=FZL_ORBEON_PORT=) |
+| Eclipse Theia IDE           | =https://fzlbpms.local/theia/=               | =:3000= (=FZL_THEIA_PORT=) |
+| Keycloak SSO                | =https://fzlbpms.local/auth/=                | =:8083= (=FZL_KEYCLOAK_PORT=) |
+| Karaf Felix Web Console     | =https://fzlbpms.local/system/console=       | (internal =:8181=)          |
+| Hawtio (Camel JMX Console)  | =https://fzlbpms.local/hawtio=               | (internal =:8181=)          |
+| Nexus 3                     | —                                            | =:8088= (=FZL_NEXUS_PORT_HTTP=) |
+| GitLab CE                   | —                                            | =:8086= (=FZL_GITLAB_PORT_HTTP=) |
+| Portainer                   | —                                            | =:9000= / =:9043=           |
+| phpMyAdmin                  | —                                            | =:8889= (=FZL_PHPMYADMIN_PORT=) |
+| Kibana                      | —                                            | =:5601= (=FZL_KIBANA_PORT=) |
+| Fakemail Web UI             | —                                            | =:5080= (=FZL_FAKEMAIL_WEB_PORT=) |
+
+** Desktop Admin GUI (Tauri v2)
+
+The desktop admin console lives in ~src-projects/fzlbpmsadmin/~ (Rust backend +
+Angular frontend in ~angular-ui/~). Requires Rust (~rustup~) and Node.js:
+
+#+begin_src bash
+cd src-projects/fzlbpmsadmin/angular-ui
+npm install
+npm run tauri:dev
 #+end_src
 
+** Theia Custom Plugins
 
+Custom VS Code/Theia plugins under ~src-projects/fzl-theia-plugins/~ are built
+and unpacked into ~src-projects/fzl-theia-plugins-dist/~ via:
 
-* Dashboard
-** containers
-*** the stack
-#+name: the stack
-#+begin_src shell :session s1 :exports both :results output
-docker compose ps
+#+begin_src bash
+./bin/theia/build-plugins.sh
+docker compose restart fzl-theia
 #+end_src
 
-#+RESULTS: the stack
-#+begin_example
-NAME                          IMAGE                                 COMMAND                  SERVICE                       CREATED          STATUS                      PORTS
-fzl-elasticsearch             fzlbpms-fzl-elasticsearch             "/bin/tini -- /usr/lâ¦"   fzl-elasticsearch             11 minutes ago   Up 11 minutes (unhealthy)   0.0.0.0:9200->9200/tcp, [::]:9200->9200/tcp, 9300/tcp
-fzl-fakemail                  gessnerfl/fake-smtp-server:latest     "java -Djava.securitâ¦"   fzl-fakemail                  11 minutes ago   Up 11 minutes               
-fzl-karaf-camel-integration   fzlbpms-fzl-karaf-camel-integration   "entrypoint.sh /opt/â¦"   fzl-karaf-camel-integration   11 minutes ago   Up 11 minutes               1099/tcp, 8101/tcp, 8181/tcp, 44444/tcp
-fzl-kibana                    fzlbpms-fzl-kibana                    "/bin/tini -- /usr/lâ¦"   fzl-kibana                    11 minutes ago   Up 11 minutes               0.0.0.0:5601->5601/tcp, [::]:5601->5601/tcp
-fzl-mongodb                   mongo:4.4                             "docker-entrypoint.sâ¦"   fzl-mongodb                   11 minutes ago   Up 11 minutes (healthy)     27017/tcp
-fzl-mysql                     mysql:8.0                             "docker-entrypoint.sâ¦"   fzl-mysql                     11 minutes ago   Up 11 minutes               33060/tcp, 0.0.0.0:3316->3306/tcp, [::]:3316->3306/tcp
-fzl-nexus                     fzlbpms-fzl-nexus                     "/opt/sonatype/nexusâ¦"   fzl-nexus                     11 minutes ago   Up 11 minutes (unhealthy)   0.0.0.0:8082->8082/tcp, [::]:8082->8082/tcp, 0.0.0.0:8088->8081/tcp, [::]:8088->8081/tcp
-fzl-nginx                     fzlbpms-fzl-nginx                     "/docker-entrypoint.â¦"   fzl-nginx                     11 minutes ago   Up 11 minutes               0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:8899-8900->8899-8900/tcp, [::]:8899-8900->8899-8900/tcp
-fzl-php8.1-fpm                fzlbpms-fzl-php8.1-fpm                "docker-php-entrypoiâ¦"   fzl-php8.1-fpm                11 minutes ago   Up 11 minutes               9000/tcp
-fzl-php8.3-fpm                fzlbpms-fzl-php8.3-fpm                "docker-entrypoint.sâ¦"   fzl-php8.3-fpm                11 minutes ago   Up 11 minutes               9000/tcp
-fzl-phpmyadmin                phpmyadmin/phpmyadmin                 "/docker-entrypoint.â¦"   fzl-phpmgyadmin               11 minutes ago   Up 11 minutes               0.0.0.0:8889->80/tcp, [::]:8889->80/tcp
-fzl-portainer                 portainer/portainer-ce:latest         "/portainer"             fzl-portainer                 13 days ago      Up 20 minutes               0.0.0.0:9000->9000/tcp, [::]:9000->9000/tcp, 8000/tcp, 9443/tcp, 0.0.0.0:9043->9043/tcp, [::]:9043->9043/tcp
-fzl-postgresql                fzlbpms-fzl-postgresql                "docker-entrypoint.sâ¦"   fzl-postgresql                11 minutes ago   Up 11 minutes (healthy)     0.0.0.0:5432->5432/tcp, [::]:5432->5432/tcp
-fzl-redis                     redis:7-alpine                        "docker-entrypoint.sâ¦"   fzl-redis                     11 minutes ago   Up 11 minutes (healthy)     6379/tcp
-#+end_example
+* Operational Tasks
 
-fzl-elasticsearch           
-fzl-fakemail                
-fzl-karaf-camel-integration 
-fzl-kibana                  
-fzl-mongodb                 
-fzl-mysql                   
-fzl-nexus                   
-fzl-nginx                   
-fzl-php8.1-fpm              
-fzl-php8.3-fpm              
-fzl-phpmyadmin              
-fzl-portainer               
-fzl-postgresql              
-fzl-redis                   
+** Reset Moodle Admin Password
 
-
-*** fzl-portainer
-http://localhost:9000/
-
-*** fzl-nginx
-
-*** fzl-nexus
-
-*** fzl-mysql
-
-*** fzl-fakemail
-
-*** fzl-kibana
-
-*** fzl-phpmyadmin
-
-*** fzl-overleaf
-
-*** fzl-php8.3-fpm
-
-*** fzl-php8.1-fpm
-
-*** fzl-mongodb
-
-*** fzl-postgresql
-
-*** fzl-karaf-camel-integration
-
-*** fzl-elasticsearch
-
-*** fzl-redis
-
-
-** aplicacoes disponiveis - ambiente dev
-*** http://localhost/ava211
-admin s3cret
-
-*** http://localhost:8900/moodle
-
-
-*** http://localhost:8899/karafconsole soon, not so
-
-
-
-** karaf
-*** acesso via console
-firefox http://localhost:8181/system/console
-
-*** ver logs
-
-
-
-** [[http://localhost:8081][nexus]]
-http://localhost:8081/
-
-*** Documentacao
-https://help.sonatype.com/en/repository-manager-concepts.html
-
-https://my.sonatype.com/
-
-
-
-* instalation
-
-
-
-* apps installations
-** moodle
-** yii2 apps
-
-
-* TASKS
-**  redefine moodle admin user
-
-#+name: ./bin/moodle/reset-password.sh
-#+begin_src shell
-  echo $(pwd)
-  ./bin/moodle/reset-password.sh
+#+begin_src bash
+./bin/moodle/reset-password.sh
 #+end_src
 
-#+RESULTS: ./bin/moodle/reset-password.sh
-| /run/media/wgn/ext4/Projects-Srcs/fzlbpms |        |      |     |                |     |                                                   |                      |                   |
-| Running...                                | docker | exec | -it | fzl-php8.3-fpm | php | /var/www/html/moodle/admin/cli/reset_password.php | --username=useradmin | --password=s3cret |
+** Karaf Console & Blueprint Hot-Deploy
 
+#+begin_src bash
+./bin/karaf-console.sh
+./bin/tail-karaf-log.sh
+./bin/sync-karaf-deploy.sh
+#+end_src
 
+** Publish Orbeon Forms
 
+#+begin_src bash
+python3 src-projects/orbeon-forms/publish_forms.py
+#+end_src
 
+* Further Documentation
 
+- [[file:PROJECT_ANALYSIS.md][PROJECT_ANALYSIS.md]] — detailed architecture, container inventory, bundles, and roadmap
+- [[file:documentation/index.org][documentation/index.org]] — documentation index (BPMNs, Moodle, OSGi Blueprint, Jakarta EE)
+- [[file:documentation/fresh-clone-first-run.org][documentation/fresh-clone-first-run.org]] — fresh-clone checklist and DNS preflight
 
-* emacs anots
-** tasks notes
+* Emacs Notes
+** Tasks notes
 C-c C-d on #+SEQ_TODO: todo(d) maybe(m) onwork(o)
-
-

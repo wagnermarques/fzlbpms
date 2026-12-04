@@ -16,6 +16,17 @@ below has been done yet.
   GPL-3.0-or-later is fine too if the network clause is not wanted.
 - Before or together with the license, fix the items in "Pending actions".
 
+* Applied Status (2026-12-04)
+
+- Added unmodified GNU Affero General Public License v3.0 to =LICENSE= and
+  copyright/exception notices to =NOTICE= (copyright starting 2025, matching
+  first commit =2025-07-15=).
+- Removed =.bjs-powered-by { display: none; }= from the Theia BPMN editor
+  plugin and rebuilt it via =bin/theia/build-plugins.sh=.
+- Purged tracked secrets (=.env.bk1=, =users.properties=), student/teacher PII,
+  and Karaf/Superset runtime backups from git history using =git-filter-repo=
+  and hardened =.gitignore=.
+
 * Why version 3 (not GPL-2.0)
 
 - Much of the stack is Apache-2.0 (Camel, Karaf, Keycloak libs, Tauri, bollard).

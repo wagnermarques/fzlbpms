@@ -1,0 +1,16 @@
+Copyright (C) 2025-2026 Wagner Marques <wagnerdocri@gmail.com>
+
+fzlbpms is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the
+Free Software Foundation, either version 3 of the License, or (at your
+option) any later version. See LICENSE.
+
+Exceptions — these parts keep their own licenses or owners:
+- containers/fzl-theia/                      EPL-2.0
+- src-projects/fzl-theia-plugins/            Apache-2.0
+- src-projects/fzl-theia-plugins-dist/       Apache-2.0
+- src-projects/mvn-artifacts/fzlparent_m2t/  EPL-1.0 dependencies (Acceleo, UML2)
+- Centro Paula Souza / ETEC documents (Doc_13_* templates, school calendar PDF):
+  property of their respective owners, not licensed here.
+
+Third-party dependencies are under their own licenses.

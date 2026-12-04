@@ -15,7 +15,7 @@
 #
 # After the first run:
 #   - Open a new terminal (or run `newgrp docker`) for group permissions.
-#   - Start the stack: ./bin/run-stack.sh basic
+#   - Start the stack: ./bin/run-stack.sh fzlbpms.local basic   (or fzlbpms.com.br in prod)
 # =============================================================================
 - name: Setup host environment for fzlbpms stack
   hosts: docker_hosts
@@ -384,7 +384,7 @@
           - "{{ docker_group_note }}"
           - "=================================================================="
           - "Next steps:"
-          - "  1. Start the stack: `./bin/run-stack.sh basic`"
+          - "  1. Start the stack: `./bin/run-stack.sh fzlbpms.local basic` (use `fzlbpms.com.br` in production)"
           - "  2. Open: `https://fzlbpms.local/fzlbpmsadmin/`"
           - "=================================================================="
       vars:

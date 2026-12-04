@@ -79,18 +79,18 @@ Stack profiles are defined in [[file:run-stack.toml][run-stack.toml]] and orches
 # Optional DNS check before building images
 ./bin/docker-dns-preflight.sh
 
-# Start the core platform (nginx, php, postgres, moodle provisioners, karaf,
-# keycloak, flowable, bpmn-drawer, orbeon, theia + oauth2-proxy)
-./bin/run-stack.sh basic
+# Start the core platform for local dev (fzlbpms.local) — or use fzlbpms.com.br on production
+./bin/run-stack.sh fzlbpms.local basic
 
 # Or start everything needed day-to-day / stop a stack
-./bin/run-stack.sh fzlbpms
+./bin/run-stack.sh fzlbpms.local fzlbpms
 ./bin/run-stack.sh --down basic
 #+end_src
 
-Use ~./bin/switch-domain.sh fzlbpms.local~ or ~./bin/switch-domain.sh
-fzlbpms.com.br~ to switch Keycloak/Moodle/Flowable domain settings (note that
-~fzl-cloudflared~ only starts when ~FZL_PUBLIC_HOSTNAME=fzlbpms.com.br~).
+Starting a stack requires the target domain (~fzlbpms.local~ for local dev or
+~fzlbpms.com.br~ for production, or ~--domain <domain>~), updates ~.env~, and
+runs [[file:bin/switch-domain.sh][bin/switch-domain.sh]] automatically when the domain changes (~fzl-cloudflared~
+only starts on ~fzlbpms.com.br~).
 
 ** Key Endpoints (via ~fzl-nginx~ on ~https://fzlbpms.local~)
 

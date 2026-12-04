@@ -57,7 +57,7 @@ fzlbpms/
 
 ## 3. Container Stack (`docker-compose.yml` & `run-stack.toml`)
 
-Managed via `./bin/run-stack.sh <stack>` (profiles: `basic`, `web`, `integration`,
+Managed via `./bin/run-stack.sh <domain> <stack>` (`<domain>` is `fzlbpms.local` for local dev or `fzlbpms.com.br` for production; profiles: `basic`, `web`, `integration`,
 `bpm`, `sso`, `ide`, `forms`, `search`, `devtools`, `gitlab`, `data-extra`, `tunnel`,
 `fzlbpms`, `all`).
 
@@ -156,9 +156,10 @@ assembly + `deploy-flowable` profile targeting Flowable 6.7.2 REST API) →
   and generates/stages `mkcert` CA & TLS certs for nginx, PHP-FPM, Karaf, Flowable,
   oauth2-proxy, and Theia.
 - **Stack runner (`bin/run-stack.sh`)** & **domain switcher (`bin/switch-domain.sh`)**:
-  Compose profile expansion, automatic `.env` creation from `.env.template`, DNS
-  preflight check (`bin/docker-dns-preflight.sh`), and `fzlbpms.local` ↔ `fzlbpms.com.br`
-  switching.
+  Compose profile expansion requiring an explicit target domain (`fzlbpms.local` or
+  `fzlbpms.com.br`), automatic `.env` creation from `.env.template` and domain sync,
+  DNS preflight check (`bin/docker-dns-preflight.sh`), and `fzlbpms.local` ↔
+  `fzlbpms.com.br` switching.
 - **Licensing (`LICENSE`, `NOTICE`, `documentation/licensing-review.org`)**:
   * **AGPL-3.0-or-later** for the repository overall, with documented exceptions in
     `NOTICE` (`containers/fzl-theia/` EPL-2.0, `src-projects/fzl-theia-plugins*/`

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Starts a named subset of the docker compose services, as defined in
-# run-stack.toml at the project root. See that file for usage examples.
+# run-stack.toml at the project root. See --help or run-stack.toml for usage.
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -13,40 +13,111 @@ if [ ! -f "$TOML_FILE" ]; then
     exit 1
 fi
 
-# A fresh clone has no .env — it is gitignored. Without it every compose command
-# dies with "required variable FZL_NGINX_PORT_HTTP is missing a value", so seed
-# it from the template instead of making each new clone fail first.
-if [ ! -f "$ENV_FILE" ]; then
-    if [ ! -f "$ENV_TEMPLATE" ]; then
-        echo "ERROR: neither .env nor .env.template found in $PROJECT_DIR" >&2
-        exit 1
-    fi
-    cp "$ENV_TEMPLATE" "$ENV_FILE"
-    echo "NOTE: .env did not exist — created it from .env.template."
-    echo "      Review domains, ports and secrets in $ENV_FILE before"
-    echo "      exposing this stack outside your machine."
-fi
+show_help() {
+    cat << 'EOF'
+Usage:
+  ./bin/run-stack.sh <domain> [stack ...] [options]
+  ./bin/run-stack.sh --domain <domain> [stack ...] [options]
+  ./bin/run-stack.sh --list
+  ./bin/run-stack.sh --down [stack ...]
+
+Starting a stack requires an explicit target domain so .env, Keycloak, Moodle,
+Flowable, and the Cloudflare tunnel never silently start on the wrong host:
+  fzlbpms.local    Local development over HTTPS (mkcert; Cloudflare tunnel off)
+  fzlbpms.com.br   Production over HTTPS (Cloudflare tunnel enabled)
+
+Options:
+  -D, --domain <domain>   Target domain (also accepts local/dev or prod/production)
+  -l, --list              Show defined stacks and their services
+  -d, --down              Stop the services of the selected stack(s)
+  -n, --dry-run           Print the resolved docker compose command only
+  -b, --build             Build images before starting containers (default)
+      --no-build          Start existing images without rebuilding
+  -h, --help              Show this help message and exit
+
+Examples:
+  ./bin/run-stack.sh fzlbpms.local basic
+  ./bin/run-stack.sh fzlbpms.com.br basic
+  ./bin/run-stack.sh --domain fzlbpms.local bpm search
+  ./bin/run-stack.sh --domain local basic --dry-run
+  ./bin/run-stack.sh --list
+  ./bin/run-stack.sh --down basic
+EOF
+}
 
 MODE="up"
 DRY_RUN=0
 BUILD=1
+DOMAIN=""
 STACKS=()
 
-for arg in "$@"; do
-    case "$arg" in
+set_domain() {
+    local raw="$1" allow_aliases="$2" normalized=""
+    case "$raw" in
+        fzlbpms.local)
+            normalized="fzlbpms.local" ;;
+        fzlbpms.com.br)
+            normalized="fzlbpms.com.br" ;;
+        local|dev|development)
+            if [ "$allow_aliases" = "1" ]; then
+                normalized="fzlbpms.local"
+            else
+                echo "ERROR: invalid domain '$raw' (use 'fzlbpms.local' or 'fzlbpms.com.br', or pass --domain $raw)." >&2
+                exit 1
+            fi ;;
+        prod|production)
+            if [ "$allow_aliases" = "1" ]; then
+                normalized="fzlbpms.com.br"
+            else
+                echo "ERROR: invalid domain '$raw' (use 'fzlbpms.local' or 'fzlbpms.com.br', or pass --domain $raw)." >&2
+                exit 1
+            fi ;;
+        localhost|127.0.0.1)
+            echo "ERROR: '$raw' is not supported — fzlbpms requires HTTPS for Keycloak SSO and Moodle OAuth2." >&2
+            echo "       Use 'fzlbpms.local' for local development or 'fzlbpms.com.br' for production." >&2
+            exit 1 ;;
+        *)
+            echo "ERROR: unknown domain '$raw'. Accepted domains: 'fzlbpms.local' or 'fzlbpms.com.br'." >&2
+            exit 1 ;;
+    esac
+
+    if [ -n "$DOMAIN" ] && [ "$DOMAIN" != "$normalized" ]; then
+        echo "ERROR: conflicting domains specified ('$DOMAIN' and '$normalized')." >&2
+        exit 1
+    fi
+    DOMAIN="$normalized"
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
         --list|-l)    MODE="list" ;;
         --down|-d)    MODE="down" ;;
         --dry-run|-n) DRY_RUN=1 ;;
         --build|-b)   BUILD=1 ;;
         --no-build)   BUILD=0 ;;
         --help|-h)
-            sed -n '2,15p' "$TOML_FILE" | sed 's/^# \{0,1\}//'
+            show_help
             exit 0 ;;
+        --domain|-D)
+            if [ $# -lt 2 ]; then
+                echo "ERROR: $1 requires a domain argument ('fzlbpms.local' or 'fzlbpms.com.br')." >&2
+                exit 1
+            fi
+            set_domain "$2" 1
+            shift ;;
+        --domain=*)
+            set_domain "${1#--domain=}" 1 ;;
         -*)
-            echo "ERROR: unknown option: $arg (see --help)" >&2
+            echo "ERROR: unknown option: $1 (see --help)" >&2
             exit 1 ;;
-        *)  STACKS+=("$arg") ;;
+        fzlbpms.local|fzlbpms.com.br)
+            set_domain "$1" 0 ;;
+        localhost|127.0.0.1)
+            set_domain "$1" 0 ;;
+        *)
+            STACKS+=("$1") ;;
     esac
+    shift
 done
 
 # Resolve stacks -> service list (python3 stdlib only; tomllib needs python >= 3.11)
@@ -96,32 +167,116 @@ if [ "$MODE" = "list" ]; then
     exit 0
 fi
 
+# Require an explicit target domain before creating/modifying .env when starting.
+if [ "$MODE" = "up" ] && [ -z "$DOMAIN" ]; then
+    CURRENT_DOMAIN="<not set (.env does not exist yet)>"
+    if [ -f "$ENV_FILE" ]; then
+        CURRENT_DOMAIN="$(grep -E '^FZL_PUBLIC_HOSTNAME=' "$ENV_FILE" | head -1 | cut -d= -f2- || true)"
+        [ -n "$CURRENT_DOMAIN" ] || CURRENT_DOMAIN="<unset>"
+    fi
+    echo "ERROR: target domain is required when starting a stack (current .env FZL_PUBLIC_HOSTNAME=${CURRENT_DOMAIN})." >&2
+    echo "" >&2
+    echo "Specify 'fzlbpms.local' (local dev) or 'fzlbpms.com.br' (production):" >&2
+    echo "  ./bin/run-stack.sh fzlbpms.local basic" >&2
+    echo "  ./bin/run-stack.sh fzlbpms.com.br basic" >&2
+    echo "  ./bin/run-stack.sh --domain fzlbpms.local basic" >&2
+    echo "" >&2
+    echo "Listing or stopping stacks does not require a domain:" >&2
+    echo "  ./bin/run-stack.sh --list" >&2
+    echo "  ./bin/run-stack.sh --down basic" >&2
+    exit 1
+fi
+
+# A fresh clone has no .env — it is gitignored. Without it every compose command
+# dies with "required variable FZL_NGINX_PORT_HTTP is missing a value", so seed
+# it from the template instead of making each new clone fail first.
+if [ ! -f "$ENV_FILE" ]; then
+    if [ ! -f "$ENV_TEMPLATE" ]; then
+        echo "ERROR: neither .env nor .env.template found in $PROJECT_DIR" >&2
+        exit 1
+    fi
+    cp "$ENV_TEMPLATE" "$ENV_FILE"
+    echo "NOTE: .env did not exist — created it from .env.template."
+    echo "      Review domains, ports and secrets in $ENV_FILE before"
+    echo "      exposing this stack outside your machine."
+fi
+
+env_get() {
+    grep -E "^$1=" "$ENV_FILE" | head -1 | cut -d= -f2- || true
+}
+
+env_set() {
+    local key="$1" val="$2"
+    if grep -qE "^${key}=" "$ENV_FILE"; then
+        sed -i "s#^${key}=.*#${key}=${val}#" "$ENV_FILE"
+    else
+        printf '%s=%s\n' "$key" "$val" >> "$ENV_FILE"
+    fi
+}
+
+PREV_HOSTNAME="$(env_get FZL_PUBLIC_HOSTNAME)"
+PREV_PROTO="$(env_get FZL_PUBLIC_PROTO)"
+DOMAIN_CHANGED=0
+
+if [ "$MODE" = "up" ]; then
+    if [ "$DOMAIN" = "fzlbpms.local" ]; then
+        echo "Target domain: https://fzlbpms.local (local development — Cloudflare tunnel disabled)"
+    else
+        echo "Target domain: https://fzlbpms.com.br (PRODUCTION — Cloudflare tunnel enabled)"
+    fi
+
+    if [ "$PREV_HOSTNAME" != "$DOMAIN" ] || [ "$PREV_PROTO" != "https" ]; then
+        DOMAIN_CHANGED=1
+    fi
+
+    if [ "$DRY_RUN" != "1" ]; then
+        env_set FZL_PUBLIC_HOSTNAME "$DOMAIN"
+        env_set FZL_PUBLIC_PROTO "https"
+        env_set MOODLE_WWWROOT "https://${DOMAIN}/moodle"
+        env_set MOODLE_WS_URL "https://${DOMAIN}/moodle/webservice/rest/server.php"
+        env_set FZL_OAUTH2_COOKIE_SECURE "true"
+        if [ "$DOMAIN_CHANGED" = "1" ]; then
+            echo "Updated .env domain: ${PREV_PROTO:-<unset>}://${PREV_HOSTNAME:-<unset>} -> https://${DOMAIN}"
+        fi
+    elif [ "$DOMAIN_CHANGED" = "1" ]; then
+        echo "[dry-run] Would update .env domain: ${PREV_PROTO:-<unset>}://${PREV_HOSTNAME:-<unset>} -> https://${DOMAIN}"
+    fi
+fi
+
 mapfile -t SERVICES < <(resolve "${STACKS[@]+"${STACKS[@]}"}")
 
+has_service() {
+    printf '%s\n' "${SERVICES[@]}" | grep -qx "$1"
+}
+
 # fzl-cloudflared (public Cloudflare Tunnel for fzlbpms.com.br) belongs to the
-# production host only: the stack whose .env says FZL_PUBLIC_HOSTNAME=
-# fzlbpms.com.br (set by bin/switch-domain.sh). There it rides along with every
-# stack — up whenever fzl-nginx is, down with it. Anywhere else (a dev machine
-# on fzlbpms.local) it must stay off even if a stack lists it: two machines
-# running the same tunnel get public visitors split between them, and dev
-# would answer https://fzlbpms.com.br with dev data and dev passwords.
-PUBLIC_HOSTNAME="$(grep -E '^FZL_PUBLIC_HOSTNAME=' "$ENV_FILE" | head -1 | cut -d= -f2-)"
+# production host only: only when the target domain is fzlbpms.com.br does it
+# ride along with every stack — up whenever fzl-nginx is, down with it.
+# Anywhere else (a dev machine on fzlbpms.local) it must stay off even if a
+# stack lists it: two machines running the same tunnel get public visitors
+# split between them, and dev would answer https://fzlbpms.com.br with dev
+# data and dev passwords.
+PUBLIC_HOSTNAME="$DOMAIN"
+if [ "$MODE" = "down" ]; then
+    PUBLIC_HOSTNAME="${DOMAIN:-$PREV_HOSTNAME}"
+fi
+
 STOP_TUNNEL=0
 if [ "$PUBLIC_HOSTNAME" = "fzlbpms.com.br" ] || [ "$MODE" = "down" ]; then
-    if ! printf '%s\n' "${SERVICES[@]}" | grep -qx "fzl-cloudflared"; then
+    if ! has_service "fzl-cloudflared"; then
         SERVICES+=("fzl-cloudflared")
     fi
 elif [ "$MODE" = "up" ]; then
     mapfile -t SERVICES < <(printf '%s\n' "${SERVICES[@]}" | grep -vx "fzl-cloudflared" || true)
     if [ "${#SERVICES[@]}" -eq 0 ] || [ -z "${SERVICES[0]}" ]; then
-        echo "ERROR: FZL_PUBLIC_HOSTNAME=${PUBLIC_HOSTNAME:-<unset>} — the Cloudflare tunnel only runs on the" >&2
-        echo "       production host (FZL_PUBLIC_HOSTNAME=fzlbpms.com.br; see bin/switch-domain.sh)." >&2
+        echo "ERROR: target domain is ${DOMAIN} — the Cloudflare tunnel only runs on the" >&2
+        echo "       production host (fzlbpms.com.br)." >&2
         exit 1
     fi
-    if [ -n "$(docker ps -q -f name='^fzl-cloudflared$' 2>/dev/null)" ]; then
+    if [ -n "$(docker ps -q -f name='^fzl-cloudflared$' 2>/dev/null || true)" ]; then
         STOP_TUNNEL=1
     fi
-    echo "NOTE: FZL_PUBLIC_HOSTNAME=${PUBLIC_HOSTNAME:-<unset>} — not starting the Cloudflare tunnel (fzl-cloudflared)."
+    echo "NOTE: Target domain is ${DOMAIN} — not starting the Cloudflare tunnel (fzl-cloudflared)."
 fi
 
 # Validate service names against docker-compose.yml before doing anything.
@@ -185,10 +340,10 @@ else
     fi
 
     # Check if fzlbpms.local is mapped in /etc/hosts (managed by ansible/setup-project.yml)
-    if [ "$DRY_RUN" != "1" ]; then
+    if [ "$DRY_RUN" != "1" ] && [ "$DOMAIN" = "fzlbpms.local" ]; then
         if ! grep -qE '\bfzlbpms\.local\b' /etc/hosts 2>/dev/null; then
             echo "NOTE: 'fzlbpms.local' is not in /etc/hosts."
-            echo "      Run 'cd ansible && ansible-playbook setup-project.yml -K' to configure host & SSL certs."
+            echo "      Run 'ansible-playbook -i ansible/inventory.ini ansible/setup-project.yml -K' to configure host & SSL certs."
         fi
     fi
 
@@ -204,7 +359,7 @@ else
 fi
 
 if [ "$STOP_TUNNEL" = "1" ]; then
-    echo " ==> docker compose stop fzl-cloudflared   (running, but this is not the production host)"
+    echo " ==> docker compose stop fzl-cloudflared   (running, but target domain is ${DOMAIN})"
     if [ "$DRY_RUN" = "0" ]; then
         (cd "$PROJECT_DIR" && docker compose stop fzl-cloudflared)
     fi
@@ -215,3 +370,29 @@ if [ "$DRY_RUN" = "1" ]; then
     exit 0
 fi
 cd "$PROJECT_DIR" && "${CMD[@]}"
+
+if [ "$MODE" = "up" ]; then
+    CONFIG_PHP="$PROJECT_DIR/src-projects/var_www/html/moodle/config.php"
+    MOODLE_WWWROOT_MISMATCH=0
+    if [ -f "$CONFIG_PHP" ] && ! grep -qF "'https://${DOMAIN}/moodle'" "$CONFIG_PHP" 2>/dev/null; then
+        MOODLE_WWWROOT_MISMATCH=1
+    fi
+
+    if [ "$DOMAIN_CHANGED" = "1" ] || [ "$MOODLE_WWWROOT_MISMATCH" = "1" ]; then
+        if has_service "fzl-keycloak" && has_service "fzl-flowable-ui"; then
+            echo "Synchronizing Keycloak, Moodle, and Flowable for https://${DOMAIN}..."
+            "$PROJECT_DIR/bin/switch-domain.sh" "$DOMAIN"
+        else
+            if [ "$MOODLE_WWWROOT_MISMATCH" = "1" ] && has_service "fzl-php8.3-fpm"; then
+                echo "Patching Moodle's config.php wwwroot -> https://${DOMAIN}/moodle..."
+                docker compose exec -T fzl-php8.3-fpm sed -i \
+                    "s#^\(\\\$CFG->wwwroot *= *\)'.*';#\1'https://${DOMAIN}/moodle';#" \
+                    /var/www/html/moodle/config.php \
+                    || echo "NOTE: Couldn't patch Moodle config.php in fzl-php8.3-fpm." >&2
+            fi
+            echo "NOTE: Domain changed to https://${DOMAIN}. Run ./bin/switch-domain.sh ${DOMAIN} once Keycloak, Moodle, and Flowable are running to sync OIDC redirect URIs."
+        fi
+    else
+        echo "Stack is up on https://${DOMAIN}."
+    fi
+fi

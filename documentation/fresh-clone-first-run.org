@@ -3,7 +3,7 @@
 #+OPTIONS: toc:2
 
 What a brand-new clone of this repository needs before
-=./bin/run-stack.sh basic= works, and the four failures that used to happen on
+=./bin/run-stack.sh fzlbpms.local basic= works, and the four failures that used to happen on
 the very first run (2026-07-31), each with its root cause and the fix now
 committed in the repo.
 
@@ -13,7 +13,7 @@ committed in the repo.
   git clone git@github.com:wagnermarques/fzlbpms.git
   cd fzlbpms
   ./bin/docker-dns-preflight.sh          # optional: 2s DNS sanity check
-  ./bin/run-stack.sh basic               # creates .env, builds, starts
+  ./bin/run-stack.sh fzlbpms.local basic # creates .env, sets domain, builds, starts (use fzlbpms.com.br in prod)
 #+end_src
 
 =.env= is created automatically from =.env.template= on the first run. *Review
@@ -246,7 +246,7 @@ need Docker to actually build anything:
   mkdir -p "$SCRATCH/bin"
   cp bin/run-stack.sh bin/docker-dns-preflight.sh "$SCRATCH/bin/"
   cp run-stack.toml .env.template docker-compose.yml "$SCRATCH/"
-  "$SCRATCH/bin/run-stack.sh" basic --dry-run
+  "$SCRATCH/bin/run-stack.sh" fzlbpms.local basic --dry-run
 #+end_src
 
 Expected on a repo in good shape:

@@ -77,9 +77,9 @@ After the playbook completes:
 # 1. Refresh group if Docker was newly installed
 newgrp docker
 
-# 2. Start the project stack
+# 2. Start the project stack (use fzlbpms.com.br on production)
 cd ..
-./bin/run-stack.sh basic
+./bin/run-stack.sh fzlbpms.local basic
 
 # 3. Open in your browser
 https://fzlbpms.local/fzlbpmsadmin/

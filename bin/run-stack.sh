@@ -33,6 +33,7 @@ Options:
   -n, --dry-run           Print the resolved docker compose command only
   -b, --build             Build images before starting containers (default)
       --no-build          Start existing images without rebuilding
+      --no-prompt         Skip post-start interactive install prompts
   -h, --help              Show this help message and exit
 
 Examples:
@@ -48,6 +49,7 @@ EOF
 MODE="up"
 DRY_RUN=0
 BUILD=1
+NO_PROMPT=0
 DOMAIN=""
 STACKS=()
 
@@ -95,6 +97,7 @@ while [ $# -gt 0 ]; do
         --dry-run|-n) DRY_RUN=1 ;;
         --build|-b)   BUILD=1 ;;
         --no-build)   BUILD=0 ;;
+        --no-prompt)  NO_PROMPT=1 ;;
         --help|-h)
             show_help
             exit 0 ;;
@@ -449,5 +452,13 @@ if [ "$MODE" = "up" ]; then
         fi
     else
         echo "Stack is up on https://${DOMAIN}."
+    fi
+
+    if [ -x "$PROJECT_DIR/bin/stack-status.sh" ]; then
+        STATUS_ARGS=(--domain "$DOMAIN" --wait 2)
+        if [ "$NO_PROMPT" = "1" ]; then
+            STATUS_ARGS+=(--no-prompt)
+        fi
+        "$PROJECT_DIR/bin/stack-status.sh" "${STATUS_ARGS[@]}" || true
     fi
 fi

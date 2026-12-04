@@ -155,11 +155,13 @@ assembly + `deploy-flowable` profile targeting Flowable 6.7.2 REST API) →
   `127.0.0.1 fzlbpms.local` to `/etc/hosts`, generates `FZL_KARAF_PASSWORD` in `.env`,
   and generates/stages `mkcert` CA & TLS certs for nginx, PHP-FPM, Karaf, Flowable,
   oauth2-proxy, and Theia.
-- **Stack runner (`bin/run-stack.sh`)** & **domain switcher (`bin/switch-domain.sh`)**:
+- **Stack runner (`bin/run-stack.sh`)**, **status & installer (`bin/stack-status.sh`)**,
+  & **domain switcher (`bin/switch-domain.sh`)**:
   Compose profile expansion requiring an explicit target domain (`fzlbpms.local` or
   `fzlbpms.com.br`), automatic `.env` creation from `.env.template` and domain sync,
-  DNS preflight check (`bin/docker-dns-preflight.sh`), and `fzlbpms.local` ↔
-  `fzlbpms.com.br` switching.
+  DNS preflight check (`bin/docker-dns-preflight.sh`), post-start application status
+  reporting + interactive installer prompts (`bin/stack-status.py`), and
+  `fzlbpms.local` ↔ `fzlbpms.com.br` switching.
 - **Licensing (`LICENSE`, `NOTICE`, `documentation/licensing-review.org`)**:
   * **AGPL-3.0-or-later** for the repository overall, with documented exceptions in
     `NOTICE` (`containers/fzl-theia/` EPL-2.0, `src-projects/fzl-theia-plugins*/`

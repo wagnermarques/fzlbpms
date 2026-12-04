@@ -90,7 +90,10 @@ Stack profiles are defined in [[file:run-stack.toml][run-stack.toml]] and orches
 Starting a stack requires the target domain (~fzlbpms.local~ for local dev or
 ~fzlbpms.com.br~ for production, or ~--domain <domain>~), updates ~.env~, and
 runs [[file:bin/switch-domain.sh][bin/switch-domain.sh]] automatically when the domain changes (~fzl-cloudflared~
-only starts on ~fzlbpms.com.br~).
+only starts on ~fzlbpms.com.br~). At the end of startup, it runs
+[[file:bin/stack-status.sh][bin/stack-status.sh]] to report which apps are running, stopped/installing, or not
+yet installed, and offers interactive prompts to install missing ones (pass
+~--no-prompt~ to skip prompting).
 
 ** Key Endpoints (via ~fzl-nginx~ on ~https://fzlbpms.local~)
 

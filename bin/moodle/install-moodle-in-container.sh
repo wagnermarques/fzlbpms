@@ -79,7 +79,17 @@ create_database() {
             $pdo = new PDO($dsn, getenv("PGSUPERUSER"), getenv("PGSUPERPASS"),
                 [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         } catch (Exception $e) {
-            fwrite(STDERR, "DB connection failed: " . $e->getMessage() . "\n");
+            $msg = $e->getMessage();
+            fwrite(STDERR, "DB connection failed: " . $msg . "\n");
+            if (strpos($msg, "password authentication failed") !== false) {
+                fwrite(STDERR, "\nHINT: An existing PostgreSQL Docker volume (fzlbpms_fzl_postgresql_data) on this host\n");
+                fwrite(STDERR, "      still holds the password from an earlier initialization (Postgres ignores\n");
+                fwrite(STDERR, "      POSTGRES_PASSWORD once a data directory already exists).\n");
+                fwrite(STDERR, "      - To keep existing data: set FZL_POSTGRES_PASSWORD (and FZL_FLOWABLE_DB_PASSWORD)\n");
+                fwrite(STDERR, "        in .env to the previous password.\n");
+                fwrite(STDERR, "      - To start fresh (DELETES local DB data): docker compose down && \\\n");
+                fwrite(STDERR, "        docker volume rm fzlbpms_fzl_postgresql_data fzlbpms_flowable_db_data\n");
+            }
             exit(1);
         }
         $user = $pdo->quote(getenv("DBUSER"));

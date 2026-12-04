@@ -30,7 +30,8 @@
 #        container start, over the self-signed fallback baked into the image.
 #        That copy is why a regenerated certificate needs a container restart.
 #   containers/fzl-php8.3-fpm/certs/mkcert-ca.crt
-#     -> fzl-php8.3-fpm + fzl-moodle-oauth2-configurator run
+#   containers/fzl-php8.5-fpm/certs/mkcert-ca.crt
+#     -> fzl-php8.3-fpm + fzl-php8.5-fpm + fzl-moodle-oauth2-configurator run
 #        update-ca-certificates at start, so Moodle's PHP backend can call
 #        https://<domain> (OAuth2 discovery / token exchange) directly.
 #   containers/fzl-flowable-ui/certs/mkcert-ca.pem
@@ -56,6 +57,7 @@
     # Every place the root CA has to be staged, relative to the repo root.
     fzlbpms_ca_targets:
       - containers/fzl-php8.3-fpm/certs/mkcert-ca.crt
+      - containers/fzl-php8.5-fpm/certs/mkcert-ca.crt
       - containers/fzl-flowable-ui/certs/mkcert-ca.pem
       - containers/fzl-karaf-camel-integration/certs/mkcert-ca.pem
       - containers/fzl-oauth2-proxy/certs/mkcert-ca.crt
@@ -71,8 +73,8 @@
     # There is a dependency in both directions here:
     #
     #   * nginx resolves every proxy_pass upstream once, at configuration load
-    #     time. Coming back while fzl-php8.3-fpm is down kills it outright
-    #     with "host not found in upstream" — it does not retry.
+    #     time. Coming back while fzl-php8.3-fpm or fzl-php8.5-fpm is down kills
+    #     it outright with "host not found in upstream" — it does not retry.
     #   * fzl-flowable-ui and fzl-oauth2-proxy both run OIDC discovery against
     #     https://<domain>/auth/ the moment they start, and exit (Flowable) or
     #     crash-loop (oauth2-proxy) when nginx is not answering yet.
@@ -82,6 +84,7 @@
     # nginx restarts, which is all nginx needs to resolve them.
     fzlbpms_cert_upstreams:
       - fzl-php8.3-fpm
+      - fzl-php8.5-fpm
       - fzl-karaf-camel-integration
       - fzl-theia
     fzlbpms_cert_oidc_clients:
@@ -91,6 +94,7 @@
     # reference a fact it is defining in the same task.
     fzlbpms_cert_services:
       - fzl-php8.3-fpm
+      - fzl-php8.5-fpm
       - fzl-karaf-camel-integration
       - fzl-theia
       - fzl-nginx

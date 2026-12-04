@@ -13,7 +13,7 @@ echo .
 
 # Trusts the local mkcert CA if ansible/setup-project.yml (--tags certs) has populated
 # /usr/local/share/ca-certificates/mkcert (bind-mounted from
-# containers/fzl-php8.3-fpm/certs) — safe no-op otherwise. Needed for
+# containers/fzl-php8.5-fpm/certs) — safe no-op otherwise. Needed for
 # curl/Guzzle calls to https://fzlbpms.local (Moodle's OAuth2 discovery and
 # token exchange, made directly from this container).
 fzlecho $PREFIX "Atualizando certificados CA confiaveis (mkcert, se presente)..."

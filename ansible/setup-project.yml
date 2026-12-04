@@ -320,6 +320,72 @@
           else "FZL_KARAF_PASSWORD already set in .env — left untouched." }}
       tags: [secrets]
 
+    - name: Check whether FZL_OAUTH2_COOKIE_SECRET is valid (16, 24, or 32 bytes)
+      become: false
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import base64, sys
+            val = ""
+            with open(sys.argv[1], encoding="utf-8") as f:
+                for line in f:
+                    if line.startswith("FZL_OAUTH2_COOKIE_SECRET="):
+                        val = line.split("=", 1)[1].strip()
+                        break
+            if not val or "changeme" in val.lower():
+                sys.exit(1)
+            if len(val.encode("utf-8")) in (16, 24, 32):
+                sys.exit(0)
+            padded = val + "=" * (-len(val) % 4)
+            for alt in (None, b"-_"):
+                try:
+                    if len(base64.b64decode(padded, altchars=alt, validate=True)) in (16, 24, 32):
+                        sys.exit(0)
+                except Exception:
+                    pass
+            sys.exit(1)
+          - "{{ fzlbpms_repo_root }}/.env"
+      register: fzlbpms_oauth2_secret_check
+      changed_when: false
+      failed_when: false
+      tags: [secrets]
+
+    - name: Generate random 32-byte URL-safe base64 FZL_OAUTH2_COOKIE_SECRET
+      become: false
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode('ascii'))"
+      register: fzlbpms_oauth2_secret_new
+      changed_when: false
+      no_log: true
+      when: fzlbpms_oauth2_secret_check.rc != 0
+      tags: [secrets]
+
+    - name: Write generated FZL_OAUTH2_COOKIE_SECRET into .env
+      become: false
+      ansible.builtin.lineinfile:
+        path: "{{ fzlbpms_repo_root }}/.env"
+        regexp: '^FZL_OAUTH2_COOKIE_SECRET='
+        line: "FZL_OAUTH2_COOKIE_SECRET={{ fzlbpms_oauth2_secret_new.stdout }}"
+        mode: "0600"
+      no_log: true
+      when: fzlbpms_oauth2_secret_check.rc != 0
+      register: fzlbpms_oauth2_secret_written
+      tags: [secrets]
+
+    - name: Report the oauth2-proxy cookie secret state
+      ansible.builtin.debug:
+        msg: >-
+          {{ "Generated a random 32-byte URL-safe base64 FZL_OAUTH2_COOKIE_SECRET in .env
+          for fzl-oauth2-proxy."
+          if (fzlbpms_oauth2_secret_written is changed)
+          else "FZL_OAUTH2_COOKIE_SECRET already valid in .env — left untouched." }}
+      tags: [secrets]
+
     # ------------------------------------------------------------------
     # 9. Local HTTPS & SSL Certificates (mkcert)
     #

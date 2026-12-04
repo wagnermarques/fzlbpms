@@ -296,6 +296,52 @@ for svc in "${SERVICES[@]}"; do
     fi
 done
 
+if [ "$MODE" = "up" ] && has_service "fzl-nginx"; then
+    APP_SERVER_CONF="$PROJECT_DIR/containers/fzl-nginx/nginx-shared/app-server.conf"
+    if [ -f "$APP_SERVER_CONF" ]; then
+        mapfile -t NGINX_PHP_UPSTREAMS < <(grep -vE '^\s*#' "$APP_SERVER_CONF" | grep -oE 'fzl-php[0-9.]+-fpm' | sort -u || true)
+        for php_svc in "${NGINX_PHP_UPSTREAMS[@]}"; do
+            if ! has_service "$php_svc"; then
+                echo "ERROR: fzl-nginx proxies PHP/Moodle requests to '$php_svc' (containers/fzl-nginx/nginx-shared/app-server.conf)," >&2
+                echo "       but '$php_svc' is not included in the selected stack (${SERVICES[*]})." >&2
+                echo "       PHP and Moodle routes would answer 502 Bad Gateway. Add '$php_svc' to the stack in run-stack.toml." >&2
+                exit 1
+            fi
+        done
+    fi
+fi
+
+if [ "$MODE" = "up" ] && has_service "fzl-oauth2-proxy"; then
+    COOKIE_SECRET="$(env_get FZL_OAUTH2_COOKIE_SECRET)"
+    if ! COOKIE_SECRET="$COOKIE_SECRET" python3 - <<'PYEOF'
+import base64, os, sys
+val = os.environ.get("COOKIE_SECRET", "").strip()
+if not val or "changeme" in val.lower():
+    sys.exit(1)
+if len(val.encode("utf-8")) in (16, 24, 32):
+    sys.exit(0)
+padded = val + "=" * (-len(val) % 4)
+for alt in (None, b"-_"):
+    try:
+        if len(base64.b64decode(padded, altchars=alt, validate=True)) in (16, 24, 32):
+            sys.exit(0)
+    except Exception:
+        pass
+sys.exit(1)
+PYEOF
+    then
+        if [ "$DRY_RUN" = "1" ]; then
+            echo "WARNING (dry-run): FZL_OAUTH2_COOKIE_SECRET in .env is missing, a placeholder, or not 16/24/32 bytes — fzl-oauth2-proxy would crash-loop." >&2
+        else
+            echo "ERROR: FZL_OAUTH2_COOKIE_SECRET in .env is missing, still a placeholder, or does not decode to 16, 24, or 32 bytes." >&2
+            echo "       fzl-oauth2-proxy will crash-loop without a valid key." >&2
+            echo "       Fix automatically with: ansible-playbook -i ansible/inventory.ini ansible/setup-project.yml --tags secrets" >&2
+            echo "       Or generate manually:   openssl rand -base64 32 | tr -- '+/' '-_'" >&2
+            exit 1
+        fi
+    fi
+fi
+
 if [ "$MODE" = "down" ]; then
     CMD=(docker compose stop "${SERVICES[@]}")
 else
@@ -312,6 +358,7 @@ else
             if [ -n "$caroot" ] && [ -f "${caroot}/rootCA.pem" ]; then
                 for target in \
                     "$PROJECT_DIR/containers/fzl-php8.3-fpm/certs/mkcert-ca.crt" \
+                    "$PROJECT_DIR/containers/fzl-php8.5-fpm/certs/mkcert-ca.crt" \
                     "$PROJECT_DIR/containers/fzl-flowable-ui/certs/mkcert-ca.pem" \
                     "$PROJECT_DIR/containers/fzl-karaf-camel-integration/certs/mkcert-ca.pem" \
                     "$PROJECT_DIR/containers/fzl-oauth2-proxy/certs/mkcert-ca.crt" \
@@ -383,12 +430,20 @@ if [ "$MODE" = "up" ]; then
             echo "Synchronizing Keycloak, Moodle, and Flowable for https://${DOMAIN}..."
             "$PROJECT_DIR/bin/switch-domain.sh" "$DOMAIN"
         else
-            if [ "$MOODLE_WWWROOT_MISMATCH" = "1" ] && has_service "fzl-php8.3-fpm"; then
-                echo "Patching Moodle's config.php wwwroot -> https://${DOMAIN}/moodle..."
-                docker compose exec -T fzl-php8.3-fpm sed -i \
-                    "s#^\(\\\$CFG->wwwroot *= *\)'.*';#\1'https://${DOMAIN}/moodle';#" \
-                    /var/www/html/moodle/config.php \
-                    || echo "NOTE: Couldn't patch Moodle config.php in fzl-php8.3-fpm." >&2
+            if [ "$MOODLE_WWWROOT_MISMATCH" = "1" ]; then
+                PHP_PATCH_SVC=""
+                if has_service "fzl-php8.5-fpm"; then
+                    PHP_PATCH_SVC="fzl-php8.5-fpm"
+                elif has_service "fzl-php8.3-fpm"; then
+                    PHP_PATCH_SVC="fzl-php8.3-fpm"
+                fi
+                if [ -n "$PHP_PATCH_SVC" ]; then
+                    echo "Patching Moodle's config.php wwwroot -> https://${DOMAIN}/moodle..."
+                    docker compose exec -T "$PHP_PATCH_SVC" sed -i \
+                        "s#^\(\\\$CFG->wwwroot *= *\)'.*';#\1'https://${DOMAIN}/moodle';#" \
+                        /var/www/html/moodle/config.php \
+                        || echo "NOTE: Couldn't patch Moodle config.php in ${PHP_PATCH_SVC}." >&2
+                fi
             fi
             echo "NOTE: Domain changed to https://${DOMAIN}. Run ./bin/switch-domain.sh ${DOMAIN} once Keycloak, Moodle, and Flowable are running to sync OIDC redirect URIs."
         fi

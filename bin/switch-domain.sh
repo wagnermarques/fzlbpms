@@ -56,7 +56,7 @@ Actions performed by this script:
   2. For 'fzlbpms.local', ensures /etc/hosts maps 127.0.0.1 to fzlbpms.local.
   3. Updates .env variables (FZL_PUBLIC_HOSTNAME, FZL_PUBLIC_PROTO,
      MOODLE_WWWROOT, MOODLE_WS_URL, FZL_OAUTH2_COOKIE_SECURE).
-  4. Patches Moodle's installed config.php ($CFG->wwwroot) inside fzl-php8.3-fpm.
+  4. Patches Moodle's installed config.php ($CFG->wwwroot) inside fzl-php8.5-fpm/8.3.
   5. Restarts fzl-keycloak to apply the updated KC_HOSTNAME.
   6. Re-registers SSO redirect URIs for clients (moodle, flowable,
      fzlbpmsadmin-web, theia) via Keycloak's Admin REST API.
@@ -147,6 +147,7 @@ sync_mkcert_ca() {
             log "Syncing host mkcert root CA (${caroot}/rootCA.pem) into container cert stores..."
             for target in \
                 "containers/fzl-php8.3-fpm/certs/mkcert-ca.crt" \
+                "containers/fzl-php8.5-fpm/certs/mkcert-ca.crt" \
                 "containers/fzl-flowable-ui/certs/mkcert-ca.pem" \
                 "containers/fzl-karaf-camel-integration/certs/mkcert-ca.pem" \
                 "containers/fzl-oauth2-proxy/certs/mkcert-ca.crt" \
@@ -184,13 +185,23 @@ sed -i \
 
 if [ -f "$CONFIG_PHP" ]; then
     # config.php is owned by www-data (uid 33, written by moodle-installer) —
-    # the host user can't write it directly, so edit it from inside
-    # fzl-php8.3-fpm, which shares the bind mount and runs as root.
+    # the host user can't write it directly, so edit it from inside the running
+    # PHP-FPM container, which shares the bind mount and runs as root.
     log "Patching Moodle's installed config.php wwwroot -> ${NEW_WWWROOT}..."
-    docker compose exec -T fzl-php8.3-fpm sed -i \
-        "s#^\(\\\$CFG->wwwroot *= *\)'.*';#\1'${NEW_WWWROOT}';#" \
-        /var/www/html/moodle/config.php \
-        || log "WARNING — couldn't patch config.php (is fzl-php8.3-fpm running?). Run this script again once it's up."
+    PATCHED_CONFIG=0
+    for php_svc in fzl-php8.5-fpm fzl-php8.3-fpm; do
+        if [ -n "$(docker ps -q -f name="^${php_svc}$" 2>/dev/null || true)" ]; then
+            if docker compose exec -T "$php_svc" sed -i \
+                "s#^\(\\\$CFG->wwwroot *= *\)'.*';#\1'${NEW_WWWROOT}';#" \
+                /var/www/html/moodle/config.php 2>/dev/null; then
+                PATCHED_CONFIG=1
+                break
+            fi
+        fi
+    done
+    if [ "$PATCHED_CONFIG" != "1" ]; then
+        log "WARNING — couldn't patch config.php (is fzl-php8.5-fpm or fzl-php8.3-fpm running?). Run this script again once it's up."
+    fi
 else
     log "Moodle not installed yet (no ${CONFIG_PHP}) — wwwroot will be set correctly on first install."
 fi

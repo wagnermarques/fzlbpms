@@ -1,6 +1,6 @@
 # Feature: fzl-gis — Geocoding service + Camel file pipeline (CNEFE × BrasilAPI CEP × Nominatim)
 
-- **Status**: In Progress (Tasks 1–5 done; next: Task 6, address normalizer)
+- **Status**: In Progress (Tasks 1–6 done; next: Task 7, providers, cache and result storage)
 - **Date**: 2026-12-06
 - **Author/Agent**: wagnermarques / Claude Code
 - **Target Components**:
@@ -189,11 +189,17 @@ Responsibilities are split like this:
   - Tests: **31 passed** (`docker build --target test`).
 
 ### Task 6: Address normalizer
-- **Status**: [ ] Pending
+- **Status**: [x] Completed (2026-12-06)
 - **Justification**: Spreadsheet addresses are messy ("R.", "Av", "S/N", missing accents, postal code with or without a dash). All three providers, the cache key, and a fair comparison depend on one consistent normalization. Having it in one tested module prevents silent mismatches.
 - **Affected Files/Components**: `app/geocode/normalize.py`, `tests/test_normalize.py`
-- **What Was Done**:
-  - Pending execution...
+- **What Was Done** (2026-12-06):
+  - Files: `app/geocode/normalize.py` (`normalize(fields) -> NormalizedAddress`; helpers `parse_cep`, `parse_uf`, `parse_numero`, `parse_street_line`), `app/geocode/data/titulos_cnefe.txt` (generated title vocabulary), `tests/test_normalize.py`, `tools/normalize_roundtrip.py` (regression check against real CNEFE data).
+  - Input: any of `endereco` (one free-text line), `logradouro`, `numero`, `complemento`, `bairro`, `municipio`, `uf`, `cep`; explicit columns win over what is parsed from free text. Output: `tipo`, `titulo`, `nome`, `numero`, `modificador`, `sem_numero`, `complemento`, `bairro`, `municipio`, `uf`, `cep`, `warnings` (`cep_invalido`, `uf_invalida`, `tipo_ausente`, `sem_numero_informado`, `sem_logradouro`, `sem_municipio_nem_cep`, `numero_ilegivel`), plus `logradouro_norm` (CNEFE form: type + name, no title), **`logradouro_candidates` / `nome_candidates`** (every title reading, without and with the title), `street_text` (for Nominatim) and **`address_key`** (sha256 of the canonical address + `NORMALIZER_VERSION`; same address → same key whatever the spelling).
+  - Rules were taken from the SP data, not guessed. A survey of `cnefe_endereco` showed 45+ street types (some multi-word), and that titles are a separate column in 14% of addresses but sometimes stay inside the name (`SAO …` ~10.8k times, `DR` 688). CNEFE has **404 distinct titles, 76 multi-word** (e.g. `PRIMEIRO TENENTE AVIADOR`, `PROFESSOR DOUTOR`, `SARGENTO DA AERONAUTICA`). The 318 with ≥ 20 addresses (99.96% of titled addresses) are shipped in `titulos_cnefe.txt` and matched longest-first, after expanding abbreviations (`Prof. Dr.`, `1º Ten. Av.`, `Ten. Cel.`, `Sgt. PM`, `N. Sra.`). Shorter splits are kept as alternatives, because CNEFE stores `TENENTE CORONEL X` both ways.
+  - Spreadsheet quirks handled: postal code without its leading zero (Excel), or stored as float `1310100.0`; `01.310-100`; numbers `1.578`, `418.0`, `418A`, `418-B`, `Nº 12`, `S/N`, `s/nº`, `sem número`, `0`, `Km 25`; `Cidade/SP`, `Cidade - SP`; state names (`São Paulo` → SP); complements (`apto`, `sala`, `bloco`, … after the number; ` - bairro`).
+  - **Round-trip validation against real data** (`tools/normalize_roundtrip.py`): random CNEFE SP addresses written messily (abbreviated types/titles, title case, 3 postal-code formats, number with comma / space / `nº` / own column), normalized, and checked that they map back to the same record via `cep + logradouro_candidate + numero`. Progress as rules were fixed from the misses: **97.40% → 98.05%** (names ending in a number kept when a number column exists) **→ 99.90%** (CNEFE title vocabulary instead of a hand list; row-level sampling) **→ 99.93–99.96%** (CNEFE multi-word types; shorter title splits; complement word right after the title) **→ 100.00% / 99.98% / 100.00%** (complement words only after a house number, because `SALA` is also a surname; a lone `N` is not `NOSSA`) **→ 100.00%** with the remaining rural types (`BAIRRO`, …). Final runs: 3,000 rows (seed 2026) 100%, 5,000 rows (seed 77) 100%, 5,000 rows never used for tuning (seed 5) **100%**.
+  - Limits, stated plainly: the round-trip covers formatting variations, not misspellings ("Funchau") or wrong postal codes. Those are for the fuzzy (trigram) and municipality steps of the CNEFE provider in Task 7. Genuinely ambiguous inputs remain (e.g. `Rua X Casa 2` without a number is read as name `X CASA`, number 2).
+  - Tests: **117 passed** (86 normalizer, `docker build --target test`).
 
 ### Task 7: The three providers, cache and result storage
 - **Status**: [ ] Pending
@@ -238,6 +244,7 @@ Responsibilities are split like this:
   - Pending execution...
 
 ## 3. Verification & Validation
+- 2026-12-06 (Task 6): 117 tests passed; normalizer round-trip on real CNEFE SP addresses: 100% (3,000), 100% (5,000), 100% (5,000 unseen).
 - 2026-12-06 (Task 5): 31 tests passed; RR trial matches spike; SP loaded 22,953,725 → 13,336,599 addresses, 275,658 CEPs (4,819 generic); reload idempotent; DB 4,180 MB after VACUUM FULL.
 - 2026-12-06 (Tasks 1–4): `docker build --target test containers/fzl-gis` → 19 passed; `bash -n bin/run-stack.sh` OK; `docker compose config --quiet` OK; `./bin/run-stack.sh fzlbpms.local gis` → `fzl-gis` healthy, `/gis/api/health` 200, idempotent restart, reachable from Karaf (200); `fzl-postgresql` not recreated.
 - Pending: `docker compose build fzl-gis`; `pytest`; `bin/gis-smoke-test.sh`; restart test (idempotent provisioning); Nominatim request timestamps ≥ 1 s apart; `mvn -q package` for `geocodificacao`; drop a sample CSV and an XLSX into the inbox → enriched files in the outbox; rows present in `geocode_result`; `SELECT * FROM v_geocode_comparison LIMIT 10`.

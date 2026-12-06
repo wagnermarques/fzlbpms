@@ -18,7 +18,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 # postgresql-client: psql for debugging (docker exec fzl-gis psql ...).
 # unzip: the CNEFE loader streams the IBGE zip files (Task 5).
-RUN apk add --no-cache postgresql-client unzip
+# su-exec: the entrypoint starts as root only to fix ownership of the
+# bind-mounted /data/cnefe (Docker creates it root-owned), then drops to `gis`.
+RUN apk add --no-cache postgresql-client unzip su-exec
 
 WORKDIR /opt/fzl-gis
 COPY requirements.txt .
@@ -39,7 +41,8 @@ RUN python -m pytest -q tests
 
 # ---- runtime stage (default target).
 FROM base AS runtime
-USER gis
+# No USER here on purpose: docker-entrypoint.sh drops to `gis` via su-exec
+# after fixing /data/cnefe ownership. Use `docker exec -u gis` for CLI runs.
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=40s --retries=5 \
     CMD wget -qO- http://127.0.0.1:8000/gis/api/health >/dev/null || exit 1

@@ -1,6 +1,6 @@
 # Feature: fzl-gis — Geocoding service + Camel file pipeline (CNEFE × BrasilAPI CEP × Nominatim)
 
-- **Status**: In Progress (Tasks 1–4 done; next: Task 5, CNEFE loader)
+- **Status**: In Progress (Tasks 1–5 done; next: Task 6, address normalizer)
 - **Date**: 2026-12-06
 - **Author/Agent**: wagnermarques / Claude Code
 - **Target Components**:
@@ -173,11 +173,20 @@ Responsibilities are split like this:
   - Verified: `bash -n bin/run-stack.sh` OK; `docker compose config --quiet` OK; `run-stack.sh --list` shows `gis`; `run-stack.sh fzlbpms.local --dry-run gis` → `docker compose up -d --build fzl-postgresql fzl-gis`; `docker compose --dry-run up -d --build fzl-postgresql fzl-gis` showed **`fzl-postgresql` stays Running (not recreated)**. Real `./bin/run-stack.sh fzlbpms.local gis`: `fzl-gis` created and started, and `.env` changed by exactly one added line (`FZL_GIS_DB_PASS=<generated>`; backup compared). Provisioning then stopped at the admin login (Task 3 blocker).
 
 ### Task 5: CNEFE loader CLI (`fzl-gis cnefe load --uf SP`)
-- **Status**: [ ] Pending
+- **Status**: [x] Completed (2026-12-06)
 - **Justification**: CNEFE has the best expected accuracy, so it must hold data before the comparison means anything. It loads one state at a time (SP now) so disk use grows only with need. `COPY` into staging, then swapping the UF's rows in one transaction, makes reloads fast and safe. Normalized street and municipality columns, plus trigram and postal-code indexes, are built at load time so queries stay fast.
 - **Affected Files/Components**: `app/cnefe/loader.py`, `app/cli.py`, `bin/gis-cnefe-load.sh`
-- **What Was Done**:
-  - Pending execution...
+- **What Was Done** (2026-12-06):
+  - Files: `app/cnefe/loader.py`, `app/cli.py` (`python -m app.cli cnefe load --uf XX [--file] [--keep-stage]`, `cnefe status`), `app/textnorm.py` (accent-free upper-case normalization shared with Task 6), `app/ufs.py` (27 UF codes), migrations `002_cnefe_nome_norm.sql` (street name without type/title, for fuzzy matching) and `003_cnefe_cep.sql` (per-CEP summary), `bin/gis-cnefe-load.sh <UF>|status`, `tests/test_cnefe_loader.py`.
+  - Pipeline: (1) zip from `/data/cnefe` (= `containers/fzl-gis/data/`), downloaded from IBGE if missing (to `.part`, size checked against Content-Length, then renamed); (2) the UF's municipalities from the IBGE localidades API, upserted into `ibge_municipio`; (3) `unzip -p` streamed into an **UNLOGGED** staging table via `COPY … (FORMAT csv, DELIMITER ';', ENCODING 'LATIN1')` after a header check (the files really say `COD_TIPO_ESPECI`; the dictionary's `COD_TIPO_ESPECIE` is also accepted); (4) **one transaction**: delete the UF, `INSERT … GROUP BY município, CEP, tipo, título, nome, número, modificador` keeping the point of the best `NV_GEO_COORD` row, rebuild `cnefe_cep`, create indexes if missing, record `cnefe_carga`; (5) drop staging, `VACUUM (ANALYZE)`. The loader raises `work_mem` (512 MB) and `maintenance_work_mem` (1 GB) for its own session only.
+  - Indexes: `(cep, logradouro_norm, numero)`, `(cod_municipio, logradouro_norm, numero)`, GIN trigram on `nome_norm`, `(cod_uf)`.
+  - **Image change:** the entrypoint now starts as root only to `chown` the bind-mounted `/data/cnefe` (Docker had created it root-owned, so `gis` couldn't write), then re-execs as `gis` with `su-exec`. Verified uvicorn runs as `gis`.
+  - Trial with RR (downloaded by the loader itself): 260,515 → **129,016** addresses (matches Task 1), 15/15 municipalities, 3 s. Reload gave the same count (no duplicates) and reused the zip. RR was then removed (rows, `cnefe_carga`, municipalities, zip), because only SP was decided (§1.5 #2).
+  - **SP load:** SP zip copied from the Task 1 cache. **22,953,725 raw rows → 13,336,599 addresses** (exactly the Task 1 count), **645/645 municipalities** with an IBGE name, **275,658 CEPs**, in **~5 min** (COPY 35 s, grouping about 4.5 min). A full reload (with the CEP summary) took 5 min 25 s and gave identical counts.
+  - Spot checks: `RUA FUNCHAL 418` / CEP 04551060 → (-23.594229, -46.689873), level 1, 7.8 ms. `AVENIDA PAULISTA 1578` in São Paulo → (-23.562049, -46.655654), level 1, 0.9 ms. These are about 90 m and 68 m from the Nominatim points seen in Task 1. Trigram search `nome_norm % 'DR ARNALDO'` within São Paulo → `ARNALDO` (sim 1.0) in 319 ms.
+  - **Finding: generic CEPs.** CEP 01001000 (Praça da Sé) holds **204 streets spread across the city** (std. dev. 16.6 km), used by IBGE as a fallback postal code. In SP, the per-CEP spread has a median of **65 m** and p95 of **472 m**, but **4,819 CEPs (1.7%) spread > 2 km, holding 1,934,373 addresses (14.5%)**: mostly city-wide `…000` and rural `…899` codes, plus a few single-street CEPs with stray points (up to about 212 km). Hence `cnefe_cep` (migration 003): median centre (robust to stray points), `spread_m`, `generico = spread_m > 2000`. Task 7 must not return a generic CEP's centre as a CEP-precision match.
+  - **Size:** after the first load, `cnefe_endereco` + indexes = 4,989 MB; a reload grew it to 8,105 MB (dead tuples from the DELETE). Fix: the loader now ends with plain `VACUUM (ANALYZE)` (doesn't block readers; makes the space reusable, so repeated reloads stay at about 2× at most). One-time `VACUUM FULL` reclaimed it to **4,139 MB** (`cnefe_cep` 32 MB, whole `fzlgis` DB **4,180 MB**). The VACUUM path was checked live in autocommit mode.
+  - Tests: **31 passed** (`docker build --target test`).
 
 ### Task 6: Address normalizer
 - **Status**: [ ] Pending
@@ -229,6 +238,7 @@ Responsibilities are split like this:
   - Pending execution...
 
 ## 3. Verification & Validation
+- 2026-12-06 (Task 5): 31 tests passed; RR trial matches spike; SP loaded 22,953,725 → 13,336,599 addresses, 275,658 CEPs (4,819 generic); reload idempotent; DB 4,180 MB after VACUUM FULL.
 - 2026-12-06 (Tasks 1–4): `docker build --target test containers/fzl-gis` → 19 passed; `bash -n bin/run-stack.sh` OK; `docker compose config --quiet` OK; `./bin/run-stack.sh fzlbpms.local gis` → `fzl-gis` healthy, `/gis/api/health` 200, idempotent restart, reachable from Karaf (200); `fzl-postgresql` not recreated.
 - Pending: `docker compose build fzl-gis`; `pytest`; `bin/gis-smoke-test.sh`; restart test (idempotent provisioning); Nominatim request timestamps ≥ 1 s apart; `mvn -q package` for `geocodificacao`; drop a sample CSV and an XLSX into the inbox → enriched files in the outbox; rows present in `geocode_result`; `SELECT * FROM v_geocode_comparison LIMIT 10`.
 

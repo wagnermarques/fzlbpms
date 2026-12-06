@@ -1,6 +1,6 @@
 # Feature: fzl-gis — Geocoding service + Camel file pipeline (CNEFE × BrasilAPI CEP × Nominatim)
 
-- **Status**: In Progress (Tasks 1–6 done; next: Task 7, providers, cache and result storage)
+- **Status**: In Progress (Tasks 1–7 done; next: Task 8, JSON API compare/cascade)
 - **Date**: 2026-12-06
 - **Author/Agent**: wagnermarques / Claude Code
 - **Target Components**:
@@ -202,11 +202,33 @@ Responsibilities are split like this:
   - Tests: **117 passed** (86 normalizer, `docker build --target test`).
 
 ### Task 7: The three providers, cache and result storage
-- **Status**: [ ] Pending
+- **Status**: [x] Completed (2026-12-06)
 - **Justification**: This is the core of the feature. Each provider implements one interface (`geocode(addr) -> Result` with lat, lon, precision, score, matched_address, status, raw). That way compare and cascade modes and future providers (e.g. a self-hosted Nominatim) need no caller changes. The per-provider cache respects the external services' usage policies. Keeping the raw response lets us re-check matches later without calling the APIs again.
 - **Affected Files/Components**: `app/geocode/providers/{cnefe,brasilapi,nominatim}.py`, `app/geocode/cache.py`, `app/geocode/ratelimit.py`, `tests/test_providers.py` (mocked HTTP)
-- **What Was Done**:
-  - Pending execution...
+- **What Was Done** (2026-12-06):
+  - Files: `app/geocode/types.py` (`GeoResult`, statuses, precision order `numero > numero_aproximado > logradouro > cep > bairro > municipio`), `app/db.py` (psycopg connection pool; `psycopg-pool` added to requirements), `app/geocode/ratelimit.py` (thread-safe minimum-interval limiter), `app/geocode/geo.py` (haversine, median point, spread), `app/geocode/providers/{cnefe,brasilapi,nominatim,http}.py`, `app/geocode/viacep.py` (lookup, cached lookup, `enrich`), `app/geocode/cache.py` (`CachedProvider`), `app/geocode/store.py` (runs + per-provider results), `tests/test_providers.py` (29 tests with mocked HTTP and in-memory CNEFE rows).
+  - **CNEFE ladder** as implemented: (1) CEP + street candidates + number → 1.00; (2) municipality + street + number → 0.95; **(2b) municipality + same name with another street type → 0.85**; (3) municipality + fuzzy name (pg_trgm ≥ 0.6) → 0.9 × similarity; inside the street: exact number (precision from `NV_GEO_COORD`, modifier preferred) → else **interpolation between the nearest same-side numbers** (≤ 1.5 km apart; else nearest number within 100) → `numero_aproximado` → else the street's median point (`logradouro`, refused if the street spreads > 3 km, i.e. homonyms); (4) CEP centre from `cnefe_cep` unless generic. Homonyms are narrowed by the row's bairro; the same number > 1 km apart is flagged `ambiguo` (score ≤ 0.4). Municipality names are resolved in memory (exact, then difflib ≥ 0.85, filtered by UF); a UF that is not loaded → `not_found` / `uf_nao_carregada`.
+  - **BrasilAPI**: statuses `ok` / `no_coordinates` / `not_found` (404, or no CEP) / `unavailable` (`service_error`, 429, 5xx, network) / `error`; about 3 req/s.
+  - **Nominatim**: structured query (`street="<n> <street>"`, city, state name, `countrycodes=br`), then a postal-code query; process-wide limiter **1.1 s** (`NOMINATIM_LIMITER`); precision from `place_rank`, downgraded to `logradouro` when the returned house number differs; generic User-Agent.
+  - **ViaCEP enrichment**: fills only missing street/bairro/city/UF; never replaces the user's street; cached by CEP.
+  - **Cache**: `geocode_cache` for brasilapi, nominatim and viacep (CNEFE not cached: local, and would go stale after a reload); `unavailable` / `error` / `disabled` are never cached.
+  - **Live finding: BrasilAPI coordinates are now the *city's* reference point.** Every São Paulo CEP tested (04551060, 01246903, 04538133) returned (-23.5475, -46.63611), Campinas (-22.90556, -47.06083), Santos (-23.96083, -46.33361); 01310200 → `service_error`. In Task 1 the same CEP 04551060 had returned a genuine nearby point (-23.5941962, 7 decimals). These city points have ≤ 5 decimals, so such answers are now labelled precision **`municipio`** (score 0.2, `raw.provavel_centro_municipio`). The two entries cached before the fix were deleted.
+  - **Live test** (9 public addresses, real data and APIs; `live_providers.py` in the session scratchpad):
+    | # | Input | CNEFE | Nominatim (distance to CNEFE) | BrasilAPI |
+    |---|---|---|---|---|
+    | 1 | Rua Funchal, 418, 04551-060 | numero, 1.0 | numero (93 m) | municipio (7.6 km) |
+    | 2 | Av. Paulista, 1578, São Paulo/SP | numero, 0.95 | numero (69 m) | no CEP |
+    | 3 | **R.** Dr. Arnaldo, 455 (really an *Avenida*) | numero, 0.85 via 2b: AVENIDA DOUTOR ARNALDO 455 = Faculdade de Medicina USP (-23.554397, -46.6706) | logradouro, **wrong street 15.8 km away** | no CEP |
+    | 4 | Praça da Sé, s/n, 01001-000 (generic CEP) | logradouro (street centre) | logradouro (57 m) | not_found |
+    | 5 | Rua **Funchau** 418 (typo) | numero via fuzzy, sim 0.6 → score 0.54 | not_found | no CEP |
+    | 6 | Rua Carlos Gomes, 241, Campinas, 13083-970 | numero, 1.0 | logradouro (122 m) | municipio (10.3 km) |
+    | 7 | only CEP 04551-060 + número 418 | numero, 1.0 (ViaCEP filled street/bairro/city/UF) | numero (93 m) | municipio |
+    | 8 | Av. Paulista, 1561 (not in CNEFE) | numero_aproximado, between 1499 and 1745 | logradouro (873 m) | no CEP |
+    | 9 | Rua XV de Novembro, 100, Curitiba/PR | not_found (`uf_nao_carregada`) | logradouro | no CEP |
+    First run ~10 s (Nominatim at 1.1 s spacing); the rerun took **0.6 s** for all nine (every external answer from the cache).
+  - Fixes found by the live test: `set_limit()` needs `real` → switched to `set_config('pg_trgm.similarity_threshold', …)`; added step 2b (row #3); the matched label puts the title back (`AVENIDA DOUTOR ARNALDO`). The exact-name lookup uses the trigram GIN index (EXPLAIN: 40 ms in São Paulo).
+  - Storage checked live: run created; three provider rows saved (viacep excluded); re-sending the row replaced it without duplicates; `finished_at` set; deleting the run cascaded its results (test run removed).
+  - Tests: **146 passed**.
 
 ### Task 8: JSON API — single and batch, compare and cascade
 - **Status**: [ ] Pending
@@ -244,6 +266,7 @@ Responsibilities are split like this:
   - Pending execution...
 
 ## 3. Verification & Validation
+- 2026-12-06 (Task 7): 146 tests passed; live test of 9 addresses on all providers (table in Task 7); cache rerun 0.6 s; storage round-trip OK.
 - 2026-12-06 (Task 6): 117 tests passed; normalizer round-trip on real CNEFE SP addresses: 100% (3,000), 100% (5,000), 100% (5,000 unseen).
 - 2026-12-06 (Task 5): 31 tests passed; RR trial matches spike; SP loaded 22,953,725 → 13,336,599 addresses, 275,658 CEPs (4,819 generic); reload idempotent; DB 4,180 MB after VACUUM FULL.
 - 2026-12-06 (Tasks 1–4): `docker build --target test containers/fzl-gis` → 19 passed; `bash -n bin/run-stack.sh` OK; `docker compose config --quiet` OK; `./bin/run-stack.sh fzlbpms.local gis` → `fzl-gis` healthy, `/gis/api/health` 200, idempotent restart, reachable from Karaf (200); `fzl-postgresql` not recreated.

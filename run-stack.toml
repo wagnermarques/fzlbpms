@@ -77,6 +77,10 @@ services = ["fzl-cloudflared"]
 description = "Orbeon Forms — open-source visual form builder + runner"
 services = ["fzl-orbeon"]
 
+[stacks.gis]
+description = "fzl-gis — geocoding (CNEFE, BrasilAPI CEP, Nominatim) on fzl-postgresql"
+services = ["fzl-postgresql", "fzl-gis"]
+
 [stacks.fzlbpms]
 description = "Everything the fzlbpms platform needs day-to-day"
 includes = ["web", "integration", "bpm", "sso", "ide", "forms"]

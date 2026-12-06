@@ -345,6 +345,21 @@ PYEOF
     fi
 fi
 
+# fzl-gis owns a role in fzl-postgresql whose password lives only in .env.
+# Generate it once (like the OAuth2 cookie secret) instead of shipping a
+# shared default; the container re-syncs the role to this value on start.
+if [ "$MODE" = "up" ] && has_service "fzl-gis"; then
+    GIS_DB_PASS="$(env_get FZL_GIS_DB_PASS)"
+    if [ -z "$GIS_DB_PASS" ] || [ "$GIS_DB_PASS" = "changeme" ]; then
+        if [ "$DRY_RUN" = "1" ]; then
+            echo "NOTE (dry-run): FZL_GIS_DB_PASS is empty or 'changeme' — a random one would be written to .env." >&2
+        else
+            env_set FZL_GIS_DB_PASS "$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+            echo "NOTE: generated a random FZL_GIS_DB_PASS in .env for fzl-gis."
+        fi
+    fi
+fi
+
 if [ "$MODE" = "down" ]; then
     CMD=(docker compose stop "${SERVICES[@]}")
 else

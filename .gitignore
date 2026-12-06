@@ -262,3 +262,6 @@ workspaces/etec-coord-workspace/app-dir--mencoes/**/*.xlsx
 # students and colleagues — personal data, local only. The scripts are public.
 workspaces/etec-coord-workspace/sigurh--pontuacaodocente/**/*.pdf
 workspaces/etec-coord-workspace/sigurh--pontuacaodocente/**/*.png
+
+# fzl-gis: downloaded CNEFE/IBGE files (hundreds of MB per state)
+containers/fzl-gis/data/

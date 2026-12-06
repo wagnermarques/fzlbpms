@@ -1,0 +1,236 @@
+# Feature: fzl-gis — Geocoding service + Camel file pipeline (CNEFE × BrasilAPI CEP × Nominatim)
+
+- **Status**: In Progress (Tasks 1–4 done; next: Task 5, CNEFE loader)
+- **Date**: 2026-12-06
+- **Author/Agent**: wagnermarques / Claude Code
+- **Target Components**:
+  - new container `containers/fzl-gis` (Python 3, Alpine)
+  - `fzl-postgresql` (new `fzlgis` database, PostGIS)
+  - new Karaf bundle `src-projects/karaf_bundles/blueprint-osgi-camel-bundles/geocodificacao`
+  - `docker-compose.yml`, `run-stack.toml`, `.env.template`
+  - Orbeon upload form (last task)
+- **Document Path**: `docs/features/gis-geocoding.md`
+
+## 1. Goal & Overview
+
+### 1.1 Objective
+Georeference addresses from Excel/CSV files and get latitude and longitude from
+**all three** free sources, so their results can be **compared** and the best
+source chosen later on real data:
+
+| Source | What it is | Expected precision |
+|---|---|---|
+| **CNEFE / IBGE (Censo 2022)** | Census address register with coordinates, loaded into `fzl-postgresql` (state SP first) | building → street → postal code (CEP) |
+| **BrasilAPI CEP v2** | Free postal-code (CEP) lookup API | postal code (CEP), when coordinates are present |
+| **Nominatim public API** | OpenStreetMap geocoder, ≤ 1 request/s | building or street, varies |
+
+Responsibilities are split like this:
+- **`fzl-gis`** (new Alpine container) owns the GIS logic: address normalization, the three providers, a cache, a results history for comparisons, and a JSON API. Future GIS features also go here.
+- **Karaf/Camel** (new bundle `geocodificacao`) owns the files and ETL: picks up uploaded CSV/XLSX, cleans and maps columns, splits into chunks, calls `fzl-gis`, and writes the enriched file back out.
+
+```
+ Orbeon form (upload) ─► Camel REST ─► inbox dir
+                                        │
+              Karaf bundle "geocodificacao" (Camel)
+              file: inbox → parse CSV/XLSX → map columns → split in chunks
+                                        │  HTTP (fzl-network, internal only)
+                                        ▼
+              fzl-gis  POST /gis/api/geocode/batch?mode=compare
+              ├─ normalize address
+              ├─ CNEFE (SQL in fzlgis)  ├─ BrasilAPI CEP v2  ├─ Nominatim (1 req/s)
+              ├─ cache per (address, provider)
+              └─ store results  ───────────►  fzl-postgresql / db fzlgis (PostGIS)
+                                        │
+              Camel aggregates ─► outbox dir: <file>.geocoded.(csv|xlsx)
+```
+
+### 1.2 Motivation & Value
+- The stack cannot turn addresses into coordinates yet. It only stores device positions (`contatemeantes`).
+- No single free source is best everywhere in Brazil. Running all three on the same data lets us **measure** accuracy (distance between sources, coverage, precision level) before picking a default order.
+- Camel already handles ETL in this project (CSV routes, mounted `karaf_input_dir` and `karaf_output_dir`). Python handles GIS better (PostGIS access, geo libraries). Each part does what it's good at.
+
+### 1.3 Scope & Acceptance Criteria
+**`fzl-gis`**
+- [ ] Image builds on Alpine; runs with `./bin/run-stack.sh <domain> gis`; internal only (`http://fzl-gis:8000` on `fzl-network`, optional host port for dev). No nginx route is needed.
+- [ ] On start it creates (idempotently) the `fzlgis` database and role in `fzl-postgresql`, with `pg_trgm` and `unaccent` enabled (and `postgis` when the server provides it, see §1.5 #9).
+- [ ] `fzl-gis cnefe load --uf SP` loads CNEFE for SP. Re-running it replaces that state's rows without duplicates.
+- [ ] `POST /gis/api/geocode` (one address) and `POST /gis/api/geocode/batch` (≤ 50 addresses) both accept `mode=compare` (default: all three providers) and `mode=cascade` (stop at the first hit, kept for later use).
+- [ ] The compare response gives, per provider: `lat`, `lon`, `precision`, `score`, `matched_address`, `status`. It also gives the pairwise distances in metres and a suggested `best` result (ranked by precision).
+- [ ] Every provider result is stored in `fzlgis` (`geocode_result`, grouped by `geocode_run`), and a `v_geocode_comparison` SQL view supports the later analysis.
+- [ ] A per-provider cache means an address is never sent to the same external API twice. Nominatim stays ≤ 1 req/s with a generic User-Agent (`fzlbpms-gis/<version>`, no personal data).
+
+**Karaf bundle `geocodificacao`**
+- [ ] Watches `/opt/karaf/input_data/geocodificacao/inbox` for `.csv` and `.xlsx`.
+- [ ] Maps columns automatically by common Portuguese headers (logradouro/endereço, número, bairro, município/cidade, UF, CEP); a mapping file can override this.
+- [ ] Writes `/opt/karaf/output_data/geocodificacao/<name>.geocoded.<ext>` with the original columns plus `cnefe_*`, `brasilapi_*`, `nominatim_*`, `dist_*_m`, `best_*` columns.
+- [ ] Moves processed input to `.done/`, and failed input to `.error/` along with an error report.
+
+**Upload**
+- [ ] An Orbeon form uploads a CSV/XLSX, and the file lands in the inbox. Per §1.5 #3, this is the entry point for users.
+
+**Out of scope (future work in `fzl-gis`)**: reverse geocoding, maps/UI, self-hosted Nominatim, states other than SP, and automatically choosing the provider order (that decision comes *from* the comparison data).
+
+### 1.4 Matching details
+**CNEFE ladder** (inside the CNEFE provider; the best hit is returned along with its precision):
+1. postal code + street name + number → `numero`
+2. municipality + street name (trigram similarity ≥ threshold) + number → `numero`
+3. postal code + street name → `logradouro` (centre of that street's points within the postal code)
+4. postal code only → `cep` (centre of the CNEFE points in that postal code)
+
+**Nominatim**: a structured query (`street`, `city`, `state`, `postalcode`) with `countrycodes=br`. It falls back to a free-text `q=` search only when there's no usable structure.
+
+**BrasilAPI CEP v2**: queried by postal code only. When the response has no coordinates, the status is `no_coordinates`; that's a valid comparison outcome, not an error.
+
+**Nominatim cost in compare mode**: every *new* address calls Nominatim, so about 1 hour per 3,600 new addresses. The cache makes re-runs nearly free. Camel sends chunks one after another, and `fzl-gis` enforces the global rate limit.
+
+### 1.5 Decisions (2026-12-06)
+1. **Language of `fzl-gis`**: Python 3.
+2. **First state**: SP.
+3. **File handling**: a Karaf/Camel bundle processes the uploaded CSV/Excel (filesystem inbox/outbox plus ETL) and calls the `fzl-gis` endpoints. `fzl-gis` exposes a JSON API only.
+4. **Data policy**: only open data will be geocoded. Sending these addresses to BrasilAPI and OpenStreetMap is therefore acceptable, and both providers are **on by default** (each can still be turned off with an env var).
+5. **Strategy**: run **all three methods** and keep every result for later comparison (`mode=compare` is the default; `cascade` stays available).
+6. **Excel** (approved 2026-12-06, from Task 1): Karaf/Camel handles **CSV only**. `fzl-gis` offers `POST /gis/api/tabular/xlsx-to-csv` and `POST /gis/api/tabular/csv-to-xlsx` (Python `openpyxl`). No Apache POI in Karaf.
+7. **ViaCEP enrichment** (approved 2026-12-06): an optional step *before* geocoding that fills the official street/neighbourhood/city/IBGE code from the postal code. It is **not** a fourth coordinate source.
+8. **BrasilAPI CEP v2** stays the second method; its outages are recorded as statuses (`unavailable`, `no_coordinates`, `not_found`), not errors.
+9. **No hard PostGIS dependency for now** (2026-12-06): Task 3 found that PostGIS doesn't load in `fzl-postgresql` (see Task 3). The schema stores `lat`/`lon` as `double precision`; distances (haversine) and centres (averages) are computed without PostGIS. Startup enables PostGIS automatically when it's available, so a later migration can add `geometry` columns.
+
+## 2. Task Breakdown & Justifications
+
+### Task 1: Spike — CNEFE SP layout and size, external API responses, Excel in Karaf
+- **Status**: [x] Completed (2026-12-06)
+- **Justification**: Three things the design depends on are unconfirmed. (a) The exact CNEFE 2022 CSV columns and the SP file size; the table schema, indexes and disk planning depend on them, and SP is one of the largest states. (b) The real BrasilAPI CEP v2 and Nominatim responses, including how often coordinates are missing. (c) Whether Apache POI (needed for `.xlsx`) installs cleanly in this Karaf (Camel 3.21) as an OSGi bundle. If it doesn't, the fallback is a `fzl-gis` endpoint that turns xlsx into rows, decided here before Task 10.
+- **Affected Files/Components**: findings recorded in this document. Throwaway scripts in the session scratchpad; SP zip cached at `~/.cache/fzl-gis/35_SP.zip` (outside the repo) for Task 5.
+- **What Was Done** (2026-12-06):
+
+  **(a) CNEFE 2022: source, layout, volume**
+  - Source (IBGE FTP, open data): `https://ftp.ibge.gov.br/Cadastro_Nacional_de_Enderecos_para_Fins_Estatisticos/Censo_Demografico_2022/Arquivos_CNEFE/CSV/UF/35_SP.zip` (1,082,015,432 bytes, published 2024-05-20). Data dictionary: `.../Arquivos_CNEFE/CSV/Dicionario_CNEFE_Censo_2022.xls`. One zip per state; there is also a per-municipality folder (`CSV/Municipio/`), which allows smaller, targeted loads later.
+  - Format: **`;`-separated, CRLF, ASCII upper-case without accents** (read as latin-1, which is safe), one header row. Columns:
+    `COD_UNICO_ENDERECO; COD_UF; COD_MUNICIPIO; COD_DISTRITO; COD_SUBDISTRITO; COD_SETOR; NUM_QUADRA; NUM_FACE; CEP; DSC_LOCALIDADE; NOM_TIPO_SEGLOGR; NOM_TITULO_SEGLOGR; NOM_SEGLOGR; NUM_ENDERECO; DSC_MODIFICADOR; NOM_COMP_ELEM1..5; VAL_COMP_ELEM1..5; LATITUDE; LONGITUDE; NV_GEO_COORD; COD_ESPECIE; DSC_ESTABELECIMENTO; COD_INDICADOR_ESTAB_ENDERECO; COD_INDICADOR_CONST_ENDERECO; COD_INDICADOR_FINALIDADE_CONST; COD_TIPO_ESPECIE`
+  - Design consequences:
+    1. **No municipality name**, only the 7-digit IBGE `COD_MUNICIPIO` → the loader also needs the IBGE municipality list (code → name, from the IBGE localidades API or a static file) so it can match the user's "cidade" column.
+    2. **One row per *espécie* (dwelling/establishment), not per address**: an apartment building repeats the same address many times. The geocoding table must be **grouped by (município, CEP, tipo, título, logradouro, número, modificador)**, keeping one representative point. Roraima sample: 260,515 rows → 129,016 distinct addresses (2.0×); SP: 22.95M rows → 13.34M distinct addresses (1.72×).
+    3. `NV_GEO_COORD` gives the coordinate quality: 1 = original Census point, 2 = adjusted (apartments at the same number), 3 = estimated, 4 = block face, 5 = locality, 6 = census sector. This maps directly to our `precision`/`score`: 1–3 → `numero`, 4 → `logradouro`, 5–6 → `localidade`. Roraima: 93.6% level 1, 6.1% level 2.
+    4. `NUM_ENDERECO = 0` + `DSC_MODIFICADOR = 'SN'` is "sem número" (33% of rows in RR) → those rows only help street-level and postal-code-level matches.
+    5. Street = `NOM_TIPO_SEGLOGR` (RUA, AVENIDA, …) + `NOM_TITULO_SEGLOGR` (DOUTOR, PADRE, …; often empty) + `NOM_SEGLOGR`. The normalizer must remove the title or match it optionally ("R. Dr. Arnaldo" vs "RUA DOUTOR ARNALDO" vs "RUA ARNALDO").
+    6. `DSC_LOCALIDADE` is the neighbourhood/locality (useful as a tie-breaker). The `COD_SETOR` / `NUM_QUADRA` / `NUM_FACE` codes allow joins with census-sector data later (future GIS feature).
+  - IBGE also publishes `Agregados_por_CEP` (8.9 MB, national): **counts only, no coordinates**, so it can't be a postal-code coordinate source. Postal-code centres are computed from CNEFE points (ladder step 4).
+  - **SP measured** (full file streamed from the zip, 2026-12-06): `35_SP.csv` = **3,829,859,937 bytes (3.83 GB)**; **22,953,725 rows → 13,336,599 distinct addresses** (1.72×); **645 municipalities**. `NV_GEO_COORD`: 1 = 20,317,716 (88.5%), 2 = 2,272,608 (9.9%), 3 = 253,221, 4 = 107,395, 5 = 687, 6 = 2,098 → **99.5% building-level points**. "Sem número" 7.7%; postal code always present; street "SEM DENOMINACAO"/empty 0.7%. Top street types: RUA 17.5M, AVENIDA 2.8M, ESTRADA 0.9M, TRAVESSA, ALAMEDA, VIELA, RODOVIA, PRACA. Top modifiers: SN, A, B, KM, FUNDOS.
+  - Disk planning (estimate, to be confirmed in Task 5): about 13.3M grouped rows plus postal-code and trigram indexes → **roughly 4–6 GB in `fzlgis`**, plus a temporary staging table during load. The 1.08 GB zip is streamed (`unzip -p` → `COPY`), so the 3.83 GB CSV never needs to be extracted to disk. The host has about 400 GB free on `/home`.
+
+  **(b) BrasilAPI CEP v2: unreliable right now**
+  - Tested 5 valid São Paulo postal codes (`01310100`, `01001000`, `13083970`, `04551060`, `09715000`) on 2026-12-06. **Only 1 of 5 answered** (`04551060`, served by its `open-cep` upstream, with coordinates). The other 4 returned `CepPromiseError` "Todos os serviços de CEP retornaram erro", and v1 also failed on a retry.
+  - Root cause, checked directly: BrasilAPI's coordinates come **only from OpenCEP**, and `opencep.com` currently answers `UserProjectAccountProblem — delinquent billing account` (its hosting is suspended). BrasilAPI also fails to connect to ViaCEP, although **ViaCEP works fine when called directly** (it returns street, neighbourhood, city and IBGE code, but **no coordinates**).
+  - Response shape when it works: `location.coordinates.latitude/longitude` are **strings**; `location.coordinates` can be `{}` (no coordinates). The provider must treat `service_error`, missing coordinates, and HTTP 404 as distinct statuses (`unavailable`, `no_coordinates`, `not_found`).
+  - Consequence: provider 2 will often return `unavailable`/`no_coordinates` until OpenCEP is back. This is a real result for the comparison, not an error. See the recommendation below.
+
+  **(c) Nominatim public API: works well**
+  - 5 queries at ≤ 1 req/s, User-Agent `fzlbpms-gis/0.1 (spike)`. Structured `street=<n> <logradouro>&city&state&postalcode&countrycodes=br` returned **house-number hits** (`place_rank` 30) for Av. Paulista 1578 and Rua Funchal 418, and it handled the abbreviation "R. Funchal". Free text (`q=Praça da Sé…`) → rank 24 (park). Postal code only → rank 21 (`type=postcode`), about 70 m from the BrasilAPI point for the same postal code.
+  - `lat`/`lon` are strings. Precision mapping: `place_rank` 30 → `numero`; 26–27 → `logradouro`; 21–25 → `cep`/`bairro`; ≤ 16 → `municipio`.
+
+  **(d) Excel (.xlsx) in Karaf**
+  - Karaf 4.4.7, Camel 3.21.0 (boot features: `camel-blueprint`, `camel-http`, `camel-jetty`, `camel-jsonpath`, `camel-exec`). **No bundle uses camel-csv or POI today.**
+  - The OSGi POI bundle exists (`org.apache.servicemix.bundles:org.apache.servicemix.bundles.poi`, latest `5.3.0_1`), but it brings about 8 more runtime bundles (commons-compress, commons-collections4, commons-io, commons-math3, xmlbeans, SparseBitSet, curvesapi, log4j-api). It was **not installed** into the running Karaf (that would change a live, shared runtime for a spike).
+  - **Recommendation (changes the plan, needs approval):** keep Karaf CSV-only (`camel-csv`, a small feature from the Camel repo that's already configured). Add two helper endpoints to `fzl-gis` for `.xlsx` ↔ CSV conversion (Python `openpyxl`). Camel then calls `xlsx → csv` before parsing and `csv → xlsx` for the output, which keeps Excel handling in one place and Karaf light.
+
+  **Recommendations from the spike**
+  1. Keep the three methods requested: **CNEFE, BrasilAPI CEP v2, Nominatim**, with BrasilAPI's outages recorded as statuses.
+  2. Add an **optional ViaCEP *enrichment* step (no coordinates)**: when a row has only a postal code, or a messy street, ViaCEP's official street/neighbourhood/city/IBGE code improves CNEFE and Nominatim matching. It's not a fourth coordinate source.
+  3. `.xlsx` conversion in `fzl-gis` instead of POI in Karaf (see d).
+  4. Grouping CNEFE by address at load time (a2) is mandatory.
+
+### Task 2: `fzl-gis` Alpine image skeleton
+- **Status**: [x] Completed (2026-12-06)
+- **Justification**: Every later Python task needs the base: Python 3, FastAPI + uvicorn, psycopg 3, httpx, a non-root user, `GET /gis/api/health`, and `pull_policy: build` like the other local images. Using Alpine `py3-*` packages where possible avoids compiling wheels on musl.
+- **Affected Files/Components**: `containers/fzl-gis/Dockerfile`, `requirements.txt`, `app/main.py`
+- **What Was Done** (2026-12-06):
+  - Created `containers/fzl-gis/`: `Dockerfile` (base `python:3.13-alpine`; stages `base` → `test` (runs pytest during the build) → `runtime` (default); non-root user `gis`; `HEALTHCHECK` on `/gis/api/health`; `apk add postgresql-client unzip`), `requirements.txt` (fastapi, uvicorn, httpx, psycopg[binary], openpyxl, python-multipart, all major-version ranges), `requirements-dev.txt` (pytest), `.dockerignore`, `docker-entrypoint.sh`.
+  - App: `app/__init__.py` (version 0.1.0), `app/config.py` (env settings; DB/role names checked against `^[a-z_][a-z0-9_]{0,62}$` because they go into DDL; provider on/off flags; generic Nominatim User-Agent `fzlbpms-gis/<version>`), `app/main.py` (FastAPI; `GET /gis/api/health` → 200 with DB/PostGIS/migrations/providers, or 503 `degraded`; OpenAPI docs at `/gis/api/docs`).
+  - Resolved versions in the image: fastapi 0.165.2, uvicorn 0.55.0, httpx 0.29.0, psycopg 3.3.9 (binary), openpyxl 3.1.5, pytest 9.2.0. All installed from wheels; nothing compiled on musl.
+  - Verified: `docker build --target test containers/fzl-gis` → **19 passed**. `docker compose build fzl-gis` → image `fzl-gis:0.0.1` built.
+
+### Task 3: `fzlgis` database provisioning and schema
+- **Status**: [x] Completed (2026-12-06)
+- **Justification**: The service must reuse the running `fzl-postgresql` with no manual steps, on a fresh clone or after a restart. Copying the `fzl-orbeon` entrypoint pattern (wait → create DB/role if missing → apply migrations) keeps it idempotent and consistent with the repo. A dedicated database and role keep tens of millions of CNEFE rows away from `fzldb` and Moodle, like `contatemeantes`. The schema includes `cnefe_endereco`, `geocode_cache` (address_key + provider), `geocode_run`, and `geocode_result`, because comparison is a first-class goal (§1.5 #5).
+- **Affected Files/Components**: `containers/fzl-gis/docker-entrypoint.sh`, `containers/fzl-gis/app/migrations/*.sql`
+- **What Was Done** (2026-12-06):
+  - `app/provision.py`, run by the entrypoint on every start: wait for Postgres → `CREATE ROLE` or `ALTER ROLE … PASSWORD` (keeps the role in step with `.env`) → `CREATE DATABASE fzlgis OWNER fzlgis` if missing → `CREATE EXTENSION IF NOT EXISTS pg_trgm, unaccent` (required) and `postgis` (optional, skipped with a warning when unavailable) → apply `app/migrations/NNN_*.sql` as the service role, one transaction each, recorded in `schema_migrations`. Identifiers via `psycopg.sql.Identifier`, password via `sql.Literal`.
+  - `app/migrations/001_init.sql`: `ibge_municipio`, `cnefe_endereco` (grouped addresses, `lat`/`lon` double precision, `nv_geo_coord`, `n_registros`), `cnefe_carga`, `geocode_cache` (PK address_key+provider), `geocode_run` (uuid), `geocode_result` (unique run+row+provider), with CHECK constraints for provider/status/mode. CNEFE lookup indexes are left to the loader (Task 5) so the bulk load stays fast.
+  - **Finding: PostGIS does not load in `fzl-postgresql`.** The server is PostgreSQL 16.14 (`postgres:16-alpine`), but `apk add postgis` installs postgis-3.6.3 built for Alpine's **postgresql18** package, so `pg_available_extensions` doesn't list `postgis` (`pg_trgm` 1.6 and `unaccent` 1.1 are fine). Hence §1.5 #9. A possible fix is basing the image on `postgis/postgis:16-*-alpine` (same PG major, so the data volume stays compatible); it needs a separate decision because it recreates the shared database container.
+  - **Blocker found on the first live start: the admin password in `.env` is rejected.** `fzl-gis` logged `password authentication failed for user "postgres"`. `FZL_POSTGRES_PASSWORD` in `.env` (still the template placeholder) is the same in `fzl-postgresql`, `fzl-orbeon` and `fzl-gis` (compared by hash), so the data volume must have been initialized with another password (`POSTGRES_PASSWORD` only applies on first init). **Pre-existing:** Postgres logged **85,172 failed `postgres` logins in the 48 h before** this test, the first at 2026-12-04 17:40 UTC (pg_hba line `host all all all scram-sha-256`; local socket and 127.0.0.1 are `trust`). `fzl-gis` was stopped right away to avoid adding to it.
+  - Hardening from that: `wait_for_postgres()` now **fails fast with a clear message on an authentication error** instead of retrying for 120 s (new test `test_wrong_admin_password_fails_fast`).
+  - **Fix (approved by the user, 2026-12-06):** reset the `postgres` role's password to the `.env` value through the container's trusted local socket (`docker exec fzl-postgresql psql … ALTER ROLE :"u" PASSWORD :'pw'`, values taken from the container's own env, so no secret appears in commands or logs). Before that, every running container's DB password env was checked by hash and they all match `.env`. A network login from `fzl-network` then worked. The failed-login stream stopped: the last failure was at 16:06:22 UTC, right at the reset, and none since. `log_connections` was switched on for about 10 s to identify clients, then `ALTER SYSTEM RESET` (back to `off`, verified).
+  - Live verification: `fzl-gis` start → `role fzlgis created`, `database fzlgis created`, `postgis … skipped`, `migration applied: 001_init.sql`, container **healthy**. `GET http://127.0.0.1:8895/gis/api/health` → `200 {"status":"ok","db":{"ok":true,"postgis":false,"migrations":["001_init.sql"]}, …}`. **Restart (idempotency)** → `role fzlgis password synced`, `new migrations: none`. All 7 tables are owned by `fzlgis`. From Karaf: `curl http://fzl-gis:8000/gis/api/health` → **200**.
+  - Follow-up: `.env` still uses the template placeholder as the Postgres admin password. Replacing it with a strong value is a separate change, because it touches every service.
+
+### Task 4: Compose, stack and env wiring
+- **Status**: [x] Completed (2026-12-06)
+- **Justification**: Without a compose service and a `run-stack.toml` stack the container can't be started the project's way. Without `.env.template` entries, a fresh clone fails the `${VAR:?}` checks. Karaf needs `FZL_GIS_BASE_URL` to find the service. There's no nginx route because `fzl-gis` is internal only (§1.5 #3), which leaves less exposed.
+- **Affected Files/Components**: `docker-compose.yml` (service `fzl-gis`, `depends_on: fzl-postgresql: service_healthy`, a `cnefe` data mount; `FZL_GIS_BASE_URL` added to `fzl-karaf-camel-integration`), `run-stack.toml` (`[stacks.gis]` = `fzl-postgresql` + `fzl-gis`), `.env.template` (`FZL_GIS_DB_NAME`, `FZL_GIS_DB_USER`, `FZL_GIS_DB_PASS`, `FZL_GIS_PORT`, `FZL_GIS_BRASILAPI_ENABLED`, `FZL_GIS_NOMINATIM_ENABLED`, `FZL_GIS_NOMINATIM_USER_AGENT`)
+- **What Was Done** (2026-12-06):
+  - `docker-compose.yml`: new service `fzl-gis` (build `./containers/fzl-gis`, image `fzl-gis:0.0.1`, `pull_policy: build`, port **`127.0.0.1:${FZL_GIS_PORT:-8895}:8000`**, so it's reachable only from this machine, env for the DB/admin/providers, volume `./containers/fzl-gis/data:/data/cnefe`, `depends_on fzl-postgresql: service_healthy`, `fzl-network`, `restart: unless-stopped`). Added `FZL_GIS_BASE_URL` (default `http://fzl-gis:8000/gis/api`) to `fzl-karaf-camel-integration`; it takes effect the next time Karaf is recreated.
+  - **Deviation:** `FZL_GIS_DB_PASS` uses `${FZL_GIS_DB_PASS:-}` instead of `:?`, because a required variable would break *every* `docker compose` command for existing `.env` files that lack it. Instead, `bin/run-stack.sh` generates a random value (`secrets.token_hex(24)`) into `.env` when a stack containing `fzl-gis` starts and the value is empty or `changeme` (dry-run only prints a note), and the entrypoint refuses an empty or `changeme` value.
+  - `run-stack.toml`: `[stacks.gis]` = `fzl-postgresql` + `fzl-gis` (opt-in; not in `fzlbpms`/`all` yet). `.env.template`: `FZL_GIS_*` block. `.gitignore`: `containers/fzl-gis/data/`.
+  - Verified: `bash -n bin/run-stack.sh` OK; `docker compose config --quiet` OK; `run-stack.sh --list` shows `gis`; `run-stack.sh fzlbpms.local --dry-run gis` → `docker compose up -d --build fzl-postgresql fzl-gis`; `docker compose --dry-run up -d --build fzl-postgresql fzl-gis` showed **`fzl-postgresql` stays Running (not recreated)**. Real `./bin/run-stack.sh fzlbpms.local gis`: `fzl-gis` created and started, and `.env` changed by exactly one added line (`FZL_GIS_DB_PASS=<generated>`; backup compared). Provisioning then stopped at the admin login (Task 3 blocker).
+
+### Task 5: CNEFE loader CLI (`fzl-gis cnefe load --uf SP`)
+- **Status**: [ ] Pending
+- **Justification**: CNEFE has the best expected accuracy, so it must hold data before the comparison means anything. It loads one state at a time (SP now) so disk use grows only with need. `COPY` into staging, then swapping the UF's rows in one transaction, makes reloads fast and safe. Normalized street and municipality columns, plus trigram and postal-code indexes, are built at load time so queries stay fast.
+- **Affected Files/Components**: `app/cnefe/loader.py`, `app/cli.py`, `bin/gis-cnefe-load.sh`
+- **What Was Done**:
+  - Pending execution...
+
+### Task 6: Address normalizer
+- **Status**: [ ] Pending
+- **Justification**: Spreadsheet addresses are messy ("R.", "Av", "S/N", missing accents, postal code with or without a dash). All three providers, the cache key, and a fair comparison depend on one consistent normalization. Having it in one tested module prevents silent mismatches.
+- **Affected Files/Components**: `app/geocode/normalize.py`, `tests/test_normalize.py`
+- **What Was Done**:
+  - Pending execution...
+
+### Task 7: The three providers, cache and result storage
+- **Status**: [ ] Pending
+- **Justification**: This is the core of the feature. Each provider implements one interface (`geocode(addr) -> Result` with lat, lon, precision, score, matched_address, status, raw). That way compare and cascade modes and future providers (e.g. a self-hosted Nominatim) need no caller changes. The per-provider cache respects the external services' usage policies. Keeping the raw response lets us re-check matches later without calling the APIs again.
+- **Affected Files/Components**: `app/geocode/providers/{cnefe,brasilapi,nominatim}.py`, `app/geocode/cache.py`, `app/geocode/ratelimit.py`, `tests/test_providers.py` (mocked HTTP)
+- **What Was Done**:
+  - Pending execution...
+
+### Task 8: JSON API — single and batch, compare and cascade
+- **Status**: [ ] Pending
+- **Justification**: This is the contract Camel uses. Batches of ≤ 50 keep each HTTP call short enough for Camel's timeouts even when Nominatim is needed (about 50 s worst case), and don't need a job queue in `fzl-gis`. Camel's splitter takes care of large files. Pairwise distances (PostGIS geography / haversine) and a `best` pick are computed on the server so every client gets the same numbers. A `run_id` groups the rows of one file for analysis.
+- **Affected Files/Components**: `app/api/geocode.py`, `app/geocode/compare.py`, `app/geocode/cascade.py`, `tests/test_api.py`
+- **What Was Done**:
+  - Pending execution...
+
+### Task 9: `fzl-gis` tests and smoke test
+- **Status**: [ ] Pending
+- **Justification**: The global rules require verification before completion. Unit tests cover normalization, the providers and compare/cascade. The smoke test sends a sample of known SP addresses to the running container with CNEFE SP loaded, which proves the database, all three providers and result storage work end to end before Camel is involved.
+- **Affected Files/Components**: `containers/fzl-gis/tests/`, `containers/fzl-gis/samples/enderecos-sp-exemplo.csv`, `bin/gis-smoke-test.sh`
+- **What Was Done**:
+  - Pending execution...
+
+### Task 10: Karaf bundle `geocodificacao` (file ETL → fzl-gis → enriched file)
+- **Status**: [ ] Pending
+- **Justification**: Per §1.5 #3, Camel owns the files and ETL. The route: `file:` inbox (readLock=changed, move to `.done`, moveFailed to `.error`) → parse CSV (camel-csv) or XLSX (POI, per Task 1) → map columns (headers or a mapping file) → clean values (trim, postal code digits only, UF upper-case) → split into chunks of 50 → `http:` POST to `fzl-gis` (one at a time, so the Nominatim rate limit holds, with a socket timeout ≥ 120 s) → aggregate → write `.geocoded.csv/.xlsx` to the outbox. It follows the same pom and Blueprint conventions as `contatemeantes`, and config comes from env (`FZL_GIS_BASE_URL`).
+- **Affected Files/Components**: `src-projects/karaf_bundles/blueprint-osgi-camel-bundles/geocodificacao/` (pom.xml, `OSGI-INF/blueprint/geocodificacao.xml`, processors), `src-projects/karaf_input_dir/geocodificacao/`, `src-projects/karaf_output_dir/geocodificacao/`
+- **What Was Done**:
+  - Pending execution...
+
+### Task 11: Orbeon upload form → Camel → inbox
+- **Status**: [ ] Pending
+- **Justification**: Users must not need filesystem access. The upload form is the entry point (§1.5 #3). It follows the `orbeon-form-for-human-tasks` skill: Orbeon `send()` to a Camel REST endpoint protected by `FZL_ORBEON_BRIDGE_SECRET`, which saves the attachment into the inbox and returns where the result will appear.
+- **Affected Files/Components**: Orbeon form definition, a Camel REST route in `geocodificacao`
+- **What Was Done**:
+  - Pending execution...
+
+### Task 12: Comparison view and documentation
+- **Status**: [ ] Pending
+- **Justification**: Comparing the three methods is the stated goal of this phase. The SQL view `v_geocode_comparison` (and a summary query: coverage per provider, median distance between providers, precision distribution) turns stored results into an answer. The docs cover loading states, turning providers on or off, the inbox/outbox flow, and the data policy (§1.5 #4).
+- **Affected Files/Components**: `containers/fzl-gis/app/migrations/` (view), `containers/fzl-gis/README.org`, `geocodificacao/README.org`, `documentation/index.org`, `README.org`
+- **What Was Done**:
+  - Pending execution...
+
+## 3. Verification & Validation
+- 2026-12-06 (Tasks 1–4): `docker build --target test containers/fzl-gis` → 19 passed; `bash -n bin/run-stack.sh` OK; `docker compose config --quiet` OK; `./bin/run-stack.sh fzlbpms.local gis` → `fzl-gis` healthy, `/gis/api/health` 200, idempotent restart, reachable from Karaf (200); `fzl-postgresql` not recreated.
+- Pending: `docker compose build fzl-gis`; `pytest`; `bin/gis-smoke-test.sh`; restart test (idempotent provisioning); Nominatim request timestamps ≥ 1 s apart; `mvn -q package` for `geocodificacao`; drop a sample CSV and an XLSX into the inbox → enriched files in the outbox; rows present in `geocode_result`; `SELECT * FROM v_geocode_comparison LIMIT 10`.
+
+## 4. Summary & Lessons Learned
+- Pending.

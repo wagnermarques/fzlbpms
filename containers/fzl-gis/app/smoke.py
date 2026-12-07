@@ -149,7 +149,7 @@ def main(argv=None) -> int:
         return 2
     hb = h.json()
     rep.check(h.status_code == 200 and hb["db"]["ok"], "database ok", hb)
-    rep.check(len(hb["db"].get("migrations", [])) >= 3, f"migrations {hb['db'].get('migrations')}")
+    rep.check(len(hb["db"].get("migrations", [])) >= 4, f"migrations {hb['db'].get('migrations')}")
     for p, on in hb["providers"].items():
         if not on:
             rep.warn(f"provider {p} disabled in .env")
@@ -190,6 +190,16 @@ def main(argv=None) -> int:
     cn = s["providers"].get("cnefe", {}).get("status", {})
     print(f"  cnefe {cn}; nominatim {s['providers'].get('nominatim', {}).get('status')}; "
           f"brasilapi {s['providers'].get('brasilapi', {}).get('status')}")
+
+    print("4b. comparison view agrees with the API (migration 004)")
+    c = http.get("/comparison", params={"run_id": run_id, "rows": "true"})
+    if rep.check(c.status_code == 200, "GET /comparison", c.text[:300]):
+        sql = {r["row_ref"]: (r["best_provider"], r["best_precision"]) for r in c.json()["rows"]}
+        api = {r["ref"]: ((r["best"] or {}).get("provider"), (r["best"] or {}).get("precision")) for r in out}
+        diff = {k: (v, sql.get(k)) for k, v in api.items() if sql.get(k) != v}
+        rep.check(len(sql) == len(batch_rows) and not diff,
+                  f"best pick identical in SQL and API for {len(sql)} rows", diff)
+        print("  pairs:", {p["pair"]: (p["rows_both_ok"], p["median_m"]) for p in c.json()["pairs"]})
 
     print("5. same batch again (cache)")
     t0 = time.monotonic()

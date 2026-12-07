@@ -5,6 +5,7 @@ POST /gis/api/geocode              one address (stored when run_id + ref are giv
 POST /gis/api/geocode/batch        up to MAX_BATCH addresses, stored when run_id is given
 POST /gis/api/runs/{run_id}/finish close the run
 GET  /gis/api/runs/{run_id}        counts per provider/status/precision
+GET  /gis/api/comparison           provider coverage + pair agreement (one run or all; Task 12)
 """
 from __future__ import annotations
 
@@ -142,6 +143,17 @@ def get_run(run_id: uuid.UUID) -> dict:
     if not summary:
         raise HTTPException(404, f"run {run_id} not found")
     return summary
+
+
+@router.get("/comparison")
+def get_comparison(run_id: uuid.UUID | None = None, rows: bool = False) -> dict:
+    """Coverage per provider and distance between providers, for `run_id` or every run.
+    `rows=true` (with run_id) adds the per-row comparison, without the input address."""
+    if run_id:
+        _check_run(run_id)
+    elif rows:
+        raise HTTPException(400, "rows=true needs run_id")
+    return store.comparison(get_store_pool(), run_id, rows)
 
 
 @router.post("/geocode")

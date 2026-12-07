@@ -72,3 +72,38 @@ def run_summary(pool: ConnectionPool, run_id: uuid.UUID) -> dict | None:
         "created_at": run[4].isoformat(), "finished_at": run[5].isoformat() if run[5] else None,
         "rows_saved": rows, "providers": providers,
     }
+
+
+COMPARISON_ROW_COLUMNS = (
+    "row_ref", "cnefe_status", "cnefe_precision", "brasilapi_status", "brasilapi_precision",
+    "nominatim_status", "nominatim_precision", "dist_cnefe_nominatim_m", "dist_cnefe_brasilapi_m",
+    "dist_brasilapi_nominatim_m", "n_ok", "best_provider", "best_lat", "best_lon", "best_precision",
+)
+
+
+def comparison(pool: ConnectionPool, run_id: uuid.UUID | None = None, with_rows: bool = False) -> dict:
+    """Provider coverage and pair agreement (migration 004), for one run or all runs.
+
+    `rows` (one run only) lists v_geocode_comparison without the input address:
+    the address may be personal data and the caller already has its own file.
+    """
+    with pool.connection() as conn:
+        cur = conn.execute("SELECT * FROM gis_provider_summary(%s)", (run_id,))
+        cols = [d.name for d in cur.description]
+        providers = [dict(zip(cols, r)) for r in cur.fetchall()]
+        cur = conn.execute("SELECT * FROM gis_pair_summary(%s)", (run_id,))
+        cols = [d.name for d in cur.description]
+        pairs = [dict(zip(cols, r)) for r in cur.fetchall()]
+        rows = None
+        if with_rows and run_id:
+            cur = conn.execute(
+                f"SELECT {', '.join(COMPARISON_ROW_COLUMNS)} FROM v_geocode_comparison "
+                "WHERE run_id = %s ORDER BY row_ref", (run_id,))
+            rows = [dict(zip(COMPARISON_ROW_COLUMNS, r)) for r in cur.fetchall()]
+    for p in providers:  # numeric -> float for JSON
+        if p.get("pct_ok") is not None:
+            p["pct_ok"] = float(p["pct_ok"])
+    out = {"run_id": str(run_id) if run_id else None, "providers": providers, "pairs": pairs}
+    if rows is not None:
+        out["rows"] = rows
+    return out

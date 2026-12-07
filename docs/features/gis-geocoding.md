@@ -1,6 +1,6 @@
 # Feature: fzl-gis — Geocoding service + Camel file pipeline (CNEFE × BrasilAPI CEP × Nominatim)
 
-- **Status**: In Progress (Tasks 1–11 done; next: Task 12, comparison view and docs)
+- **Status**: Completed (Tasks 1–12; 2026-12-07)
 - **Date**: 2026-12-06
 - **Author/Agent**: wagnermarques / Claude Code
 - **Target Components**:
@@ -51,22 +51,25 @@ Responsibilities are split like this:
 
 ### 1.3 Scope & Acceptance Criteria
 **`fzl-gis`**
-- [ ] Image builds on Alpine; runs with `./bin/run-stack.sh <domain> gis`; internal only (`http://fzl-gis:8000` on `fzl-network`, optional host port for dev). No nginx route is needed.
-- [ ] On start it creates (idempotently) the `fzlgis` database and role in `fzl-postgresql`, with `pg_trgm` and `unaccent` enabled (and `postgis` when the server provides it, see §1.5 #9).
-- [ ] `fzl-gis cnefe load --uf SP` loads CNEFE for SP. Re-running it replaces that state's rows without duplicates.
-- [ ] `POST /gis/api/geocode` (one address) and `POST /gis/api/geocode/batch` (≤ 50 addresses) both accept `mode=compare` (default: all three providers) and `mode=cascade` (stop at the first hit, kept for later use).
-- [ ] The compare response gives, per provider: `lat`, `lon`, `precision`, `score`, `matched_address`, `status`. It also gives the pairwise distances in metres and a suggested `best` result (ranked by precision).
-- [ ] Every provider result is stored in `fzlgis` (`geocode_result`, grouped by `geocode_run`), and a `v_geocode_comparison` SQL view supports the later analysis.
-- [ ] A per-provider cache means an address is never sent to the same external API twice. Nominatim stays ≤ 1 req/s with a generic User-Agent (`fzlbpms-gis/<version>`, no personal data).
+- [x] Image builds on Alpine; runs with `./bin/run-stack.sh <domain> gis`; internal only (`http://fzl-gis:8000` on `fzl-network`, optional host port for dev). No nginx route is needed.
+- [x] On start it creates (idempotently) the `fzlgis` database and role in `fzl-postgresql`, with `pg_trgm` and `unaccent` enabled (and `postgis` when the server provides it, see §1.5 #9).
+  - PostGIS is not usable on this server (§1.5 #9); distances use plain-SQL haversine (`gis_distance_m`).
+- [x] `fzl-gis cnefe load --uf SP` loads CNEFE for SP. Re-running it replaces that state's rows without duplicates.
+- [x] `POST /gis/api/geocode` (one address) and `POST /gis/api/geocode/batch` (≤ 50 addresses) both accept `mode=compare` (default: all three providers) and `mode=cascade` (stop at the first hit, kept for later use).
+- [x] The compare response gives, per provider: `lat`, `lon`, `precision`, `score`, `matched_address`, `status`. It also gives the pairwise distances in metres and a suggested `best` result (ranked by precision).
+- [x] Every provider result is stored in `fzlgis` (`geocode_result`, grouped by `geocode_run`), and a `v_geocode_comparison` SQL view supports the later analysis.
+- [x] A per-provider cache means an address is never sent to the same external API twice. Nominatim stays ≤ 1 req/s with a generic User-Agent (`fzlbpms-gis/<version>`, no personal data).
 
 **Karaf bundle `geocodificacao`**
-- [ ] Watches `/opt/karaf/input_data/geocodificacao/inbox` for `.csv` and `.xlsx`.
+- [x] Watches `/opt/karaf/input_data/geocodificacao/inbox` for `.csv` and `.xlsx`.
 - [ ] Maps columns automatically by common Portuguese headers (logradouro/endereço, número, bairro, município/cidade, UF, CEP); a mapping file can override this.
-- [ ] Writes `/opt/karaf/output_data/geocodificacao/<name>.geocoded.<ext>` with the original columns plus `cnefe_*`, `brasilapi_*`, `nominatim_*`, `dist_*_m`, `best_*` columns.
-- [ ] Moves processed input to `.done/`, and failed input to `.error/` along with an error report.
+  - Partly done: headers are recognised by name (accents and case ignored, many aliases); the **override mapping file was not built**. Nobody needed it yet; rename the header in the file instead.
+- [x] Writes `/opt/karaf/output_data/geocodificacao/<name>.geocoded.<ext>` with the original columns plus `cnefe_*`, `brasilapi_*`, `nominatim_*`, `dist_*_m`, `best_*` columns.
+  - Done with different names: the best answer is `gis_*` (`gis_lat`, `gis_lon`, `gis_fonte`, …) and the file goes to `outbox/`.
+- [x] Moves processed input to `.done/`, and failed input to `.error/` along with an error report.
 
 **Upload**
-- [ ] An Orbeon form uploads a CSV/XLSX, and the file lands in the inbox. Per §1.5 #3, this is the entry point for users.
+- [x] An Orbeon form uploads a CSV/XLSX, and the file lands in the inbox. Per §1.5 #3, this is the entry point for users.
 
 **Out of scope (future work in `fzl-gis`)**: reverse geocoding, maps/UI, self-hosted Nominatim, states other than SP, and automatically choosing the provider order (that decision comes *from* the comparison data).
 
@@ -354,13 +357,37 @@ Responsibilities are split like this:
   - Known, not from this task: Orbeon shows a red "configuração incompleta" banner because `FZL_ORBEON_CRYPTO_PASSWORD` in `.env` is still a placeholder. Changing it is the user's decision.
 
 ### Task 12: Comparison view and documentation
-- **Status**: [ ] Pending
+- **Status**: [x] Completed
 - **Justification**: Comparing the three methods is the stated goal of this phase. The SQL view `v_geocode_comparison` (and a summary query: coverage per provider, median distance between providers, precision distribution) turns stored results into an answer. The docs cover loading states, turning providers on or off, the inbox/outbox flow, and the data policy (§1.5 #4).
-- **Affected Files/Components**: `containers/fzl-gis/app/migrations/` (view), `containers/fzl-gis/README.org`, `geocodificacao/README.org`, `documentation/index.org`, `README.org`
+- **Affected Files/Components**: `containers/fzl-gis/app/migrations/004_comparison.sql`, `app/geocode/store.py`, `app/api/geocode.py`, `app/smoke.py`, `tests/test_comparison.py`, `containers/fzl-gis/README.org` (new), `README.org`, `documentation/index.org`
 - **What Was Done**:
-  - Pending execution...
+  - **Migration 004** (read-only over `geocode_result`):
+    - `gis_distance_m` (haversine, same radius as `geo.py`; PostGIS unusable here) and `gis_precision_rank`;
+    - `v_geocode_comparison`, one row per input row and run: each source's status/point/precision/score, the three pairwise distances, `n_ok`, and `best_*` with the same rule as `compare.pick_best`;
+    - two summaries.
+  - **Deviation:** the summaries are functions, not views: `gis_provider_summary(run_id)` (rows asked, ok %, not found, transient, answers per precision, from cache) and `gis_pair_summary(run_id)` (rows where both answered, median/p90/max distance, ≤ 300 m, > 1 km). With `NULL` they cover all runs. Medians can't be added up across runs, so per-run views couldn't answer "all files".
+  - **API:** `GET /gis/api/comparison[?run_id=&rows=true]`. The rows omit `address_input` (personal data; the caller has its own file).
+  - **Keeping SQL and Python in step:**
+    - `tests/test_comparison.py` fails if the precision order, the tie-break, the Earth radius or the 300 m / 1 km thresholds differ between the SQL and Python;
+    - the smoke test has a new step 4b that compares the SQL best pick with the API's for every row;
+    - a one-off check over all 33 stored rows (4 runs, including Karaf and Orbeon runs) found 0 differences.
+  - **Docs:**
+    - `containers/fzl-gis/README.org` (new): sources, start/load/check, the three ways to geocode a file, provider switches, comparison objects with ready-made `psql` commands (all run as written), how to read the first numbers, data policy, and how to delete a run;
+    - `README.org`: endpoint row and an operational section;
+    - `documentation/index.org`: guide link.
+  - **Commands:**
+    - `docker build --target test containers/fzl-gis` → **163 passed**;
+    - `docker compose up -d --build --no-deps fzl-gis` → `migration applied: 004_comparison.sql`;
+    - `./bin/gis-smoke-test.sh` → **PASS** (0 failed, 0 warnings), including 4b "best pick identical in SQL and API for 12 rows".
+  - **First numbers.** These come only from test data: the 12 public sample addresses, stored by 4 runs.
+    - CNEFE and Nominatim each found 85% of rows; CNEFE located the building number 24 times out of 28, Nominatim 16 out of 28.
+    - When both answered, they were a median 100 m apart.
+    - The only rows more than 1 km apart are one ambiguous address, "R. Dr. Arnaldo", where Nominatim was 15.8 km off.
+    - BrasilAPI answered 24% of rows, only with the city centre (a median 7.5 km away).
+    - Choosing a single source needs these queries on real files.
 
 ## 3. Verification & Validation
+- 2026-12-07 (Task 12, final): fzl-gis 163 passed; migration 004 applied on restart; `./bin/gis-smoke-test.sh` PASS with step 4b (SQL best = API best for 12 rows); 0 differences over all 33 stored rows; README `psql` commands run as written; bundle 15 passed (Task 11).
 - 2026-12-07 (Task 11): `mvn -o clean install` 15 passed; bundle started with jetty on 9099; 403/400/202 paths and the nginx gate checked live; simulated and real browser submits geocoded end to end, and the Orbeon copy was deleted (details in Task 11).
 - 2026-12-07 (Task 10): `mvn test` 10 passed; fzl-gis 160 passed; bundle Active in Karaf; CSV, XLSX, cascade, bad-file and fzl-gis-restart runs all as expected (details in Task 10).
 - 2026-12-07 (Task 9): 160 tests passed; `./bin/gis-smoke-test.sh` PASS warm and cold (cache cleared: 11.3 s, then 0.1 s fully cached); unreachable → exit 2.
@@ -369,7 +396,31 @@ Responsibilities are split like this:
 - 2026-12-06 (Task 6): 117 tests passed; normalizer round-trip on real CNEFE SP addresses: 100% (3,000), 100% (5,000), 100% (5,000 unseen).
 - 2026-12-06 (Task 5): 31 tests passed; RR trial matches spike; SP loaded 22,953,725 → 13,336,599 addresses, 275,658 CEPs (4,819 generic); reload idempotent; DB 4,180 MB after VACUUM FULL.
 - 2026-12-06 (Tasks 1–4): `docker build --target test containers/fzl-gis` → 19 passed; `bash -n bin/run-stack.sh` OK; `docker compose config --quiet` OK; `./bin/run-stack.sh fzlbpms.local gis` → `fzl-gis` healthy, `/gis/api/health` 200, idempotent restart, reachable from Karaf (200); `fzl-postgresql` not recreated.
-- Pending: `docker compose build fzl-gis`; `pytest`; `bin/gis-smoke-test.sh`; restart test (idempotent provisioning); Nominatim request timestamps ≥ 1 s apart; `mvn -q package` for `geocodificacao`; drop a sample CSV and an XLSX into the inbox → enriched files in the outbox; rows present in `geocode_result`; `SELECT * FROM v_geocode_comparison LIMIT 10`.
+- The checks planned at the start were all run in the tasks above:
+  - image build and pytest (Tasks 1–12);
+  - smoke test (Tasks 9 and 12);
+  - idempotent restart (Tasks 1–4 and 12);
+  - Nominatim spacing (Task 8);
+  - bundle `mvn` (Tasks 10–11);
+  - CSV/XLSX through the inbox (Task 10);
+  - `geocode_result` rows and `v_geocode_comparison` (Task 12).
 
 ## 4. Summary & Lessons Learned
-- Pending.
+- **Delivered:**
+  - Upload a CSV or Excel file of addresses through an Orbeon form, or drop it into the Karaf inbox.
+  - Get the same file back with latitude/longitude from CNEFE (13.3 M SP addresses), BrasilAPI and Nominatim, side by side with a suggested best answer.
+  - Every answer is stored for comparison (`v_geocode_comparison`, `gis_provider_summary`, `gis_pair_summary`, `GET /gis/api/comparison`).
+- **What the comparison already shows:**
+  - CNEFE is the strongest source for SP: building-level answers, from the official register.
+  - Nominatim is a good second opinion, and it flags ambiguous street names.
+  - BrasilAPI's CEP v2 returns only city centres today, so it is a last resort.
+  - This must be confirmed on real files before fixing a single source or a cascade order.
+- **Lessons learned:**
+  - Measure the data before trusting it. Generic CEPs (14.5% of SP addresses) and BrasilAPI's city-centre answers would both have been reported as "precise" without the checks in Tasks 5 and 7.
+  - Orbeon 2025.1 never sends file bytes and refuses outside calls to its persistence API. Reading its database works, but property types matter: declaring an `xs:integer` where Orbeon expects `xs:string` breaks the whole form. After any properties change, always open the form page and read the Orbeon log.
+  - Keep rules in one place, or test that the copies agree. The SQL best pick repeats `compare.py`, so a unit test and the smoke test check that both give the same answer.
+- **Open items (user decisions, outside this feature):**
+  - PostGIS in `fzl-postgresql` (PG16 server vs PG18 package);
+  - replacing placeholder passwords (`FZL_ORBEON_CRYPTO_PASSWORD`, which causes Orbeon's red banner, and the Postgres admin default);
+  - the column-mapping override file, if a real file ever needs it;
+  - loading more states (`./bin/gis-cnefe-load.sh <UF>`).

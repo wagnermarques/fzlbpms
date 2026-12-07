@@ -1,0 +1,117 @@
+#+TITLE: fzl-gis — geocoding service
+
+Geocodes Brazilian addresses with three free sources and keeps every answer,
+so the sources can be compared on real data. Home for future GIS features.
+Design, decisions and the test log: [[file:../../docs/features/gis-geocoding.md][docs/features/gis-geocoding.md]].
+
+| Source                       | What it is                                               | Typical precision                |
+|------------------------------+----------------------------------------------------------+----------------------------------|
+| CNEFE (IBGE, Censo 2022)     | census address register, loaded into PostgreSQL per state | building number, street, CEP     |
+| BrasilAPI CEP v2             | free postal-code API                                     | today the *city centre* only     |
+| Nominatim (OpenStreetMap)    | public geocoder, max 1 request/s                         | building or street               |
+
+ViaCEP only fills missing street/district/city from a CEP; it gives no coordinates.
+
+* Pieces
+
+- Container =fzl-gis= (Python 3.13, Alpine, FastAPI) on =fzl-network=, API at
+  =http://fzl-gis:8000/gis/api= (host: =127.0.0.1:8895=, dev only).
+- Database =fzlgis= in =fzl-postgresql=, own role. The container creates the
+  role/database/extensions and applies =app/migrations/*.sql= on every start.
+- Karaf bundle [[file:../../src-projects/karaf_bundles/blueprint-osgi-camel-bundles/geocodificacao/README.org][geocodificacao]]: file handling (inbox/outbox, CSV/XLSX, Orbeon upload).
+- Orbeon form =fzlbpms/geocodificacao=: upload from the browser.
+
+* Start, load a state, check
+
+#+begin_src bash
+./bin/run-stack.sh fzlbpms.local gis   # fzl-postgresql + fzl-gis; generates FZL_GIS_DB_PASS
+./bin/gis-cnefe-load.sh SP             # download (~1.1 GB, kept in data/) and load; ~5 min
+./bin/gis-cnefe-load.sh status         # states loaded and table size
+./bin/gis-smoke-test.sh                # end-to-end check with the 12 public sample addresses
+#+end_src
+
+A state not loaded answers =not_found= with reason =uf_nao_carregada= for
+CNEFE; the other sources still answer. SP takes about 4 GB of disk in PostgreSQL.
+
+* Geocoding a file
+
+| How                         | Where                                                                  |
+|-----------------------------+------------------------------------------------------------------------|
+| Browser (normal way)        | =https://fzlbpms.local/orbeon/fr/fzlbpms/geocodificacao/new= → link to =/geocodificacao/jobs/<id>= |
+| Command line                | =./bin/gis-geocode-file.sh enderecos.csv= (or =enderecos.cascade.xlsx=) |
+| API (rows, JSON)            | =POST /gis/api/runs=, =POST /gis/api/geocode/batch= (≤ 50 rows), =POST /gis/api/runs/{id}/finish= |
+
+Modes: *compare* (default) asks all three sources for every row; *cascade*
+stops at the first answer at street level or better (CNEFE → BrasilAPI → Nominatim).
+The returned file keeps the original columns and adds =gis_*= (best answer),
+one block per source and the distances between sources.
+
+* Turning sources on or off (=.env=)
+
+| Variable                          | Default | Effect                                         |
+|-----------------------------------+---------+------------------------------------------------|
+| =FZL_GIS_BRASILAPI_ENABLED=       | =1=     | =0= → BrasilAPI answers =disabled=             |
+| =FZL_GIS_NOMINATIM_ENABLED=       | =1=     | =0= → Nominatim answers =disabled=             |
+| =FZL_GIS_VIACEP_ENABLED=          | =1=     | =0= → no CEP enrichment                        |
+| =FZL_GIS_NOMINATIM_USER_AGENT=    | empty   | empty → generic =fzlbpms-gis/<version>=; never put a personal e-mail here |
+
+Then =docker compose up -d --no-deps fzl-gis=. External answers are cached per
+address (=geocode_cache=), so an address goes to each API at most once;
+=unavailable=, =error= and =disabled= are never cached and are retried next time.
+
+* Comparing the sources
+
+Every answer of every run is stored in =geocode_result= (one row per input
+row and source). Migration =004_comparison.sql= adds:
+
+| Object                               | What it gives                                                    |
+|--------------------------------------+------------------------------------------------------------------|
+| =v_geocode_comparison=               | one row per input row: each source's status/point/precision, pairwise distances (m), =n_ok=, best pick |
+| =gis_provider_summary(run_id)=       | per source: rows asked, =ok= %, not found, transient errors, answers per precision |
+| =gis_pair_summary(run_id)=           | per pair of sources: rows where both answered, median/p90/max distance, ≤ 300 m, > 1 km |
+| =gis_distance_m(...)=, =gis_precision_rank(p)= | helpers (haversine; PostGIS is not available on this server) |
+
+=run_id= =NULL= means all runs. The best pick follows the same rule as the
+API (=app/geocode/compare.py=); =tests/test_comparison.py= and the smoke test
+check that SQL and Python agree. The same data over HTTP:
+=GET /gis/api/comparison[?run_id=<uuid>&rows=true]= (rows without the input address).
+
+#+begin_src bash
+psql() { docker exec -i fzl-postgresql psql -U postgres -d fzlgis "$@"; }
+psql -c "SELECT id, source_name, mode, row_count, created_at FROM geocode_run ORDER BY created_at DESC LIMIT 10"
+psql -c "SELECT * FROM gis_provider_summary()"                 # all runs
+psql -c "SELECT * FROM gis_pair_summary('<run uuid>')"         # one run
+# rows where CNEFE and Nominatim disagree by more than 1 km: worth a human look
+psql -c "SELECT row_ref, address_input->>'logradouro' AS rua, cnefe_precision, nominatim_precision,
+                dist_cnefe_nominatim_m FROM v_geocode_comparison
+         WHERE run_id = '<run uuid>' AND dist_cnefe_nominatim_m > 1000 ORDER BY 5 DESC"
+#+end_src
+
+How to read it, with the only data so far (the 12 public sample addresses,
+stored by 4 test runs, 33 rows; 2026-12-07). Not a verdict, just the shape:
+- CNEFE and Nominatim each found 85% of rows; CNEFE gave the building number
+  in 24 of its 28 answers, Nominatim in 16 of 28 (12 at street level).
+- Where both answered they were a median 100 m apart (20 of 26 within 300 m).
+  All 4 rows more than 1 km apart are one address, "R. Dr. Arnaldo" (really
+  an Avenida): Nominatim picked another street 15.8 km away, CNEFE the right one.
+- BrasilAPI answered 24% of rows and only with the city centre (=municipio=),
+  a median 7.5 km from CNEFE's point: a last resort only.
+Run =gis_provider_summary()= and =gis_pair_summary()= on real files before choosing a single source.
+
+* Data policy
+
+- Only open data is to be geocoded (§1.5 #4 of the feature doc): addresses
+  are sent to BrasilAPI, ViaCEP and OpenStreetMap.
+- Uploaded files and results can still hold personal data. They live only
+  in the Karaf inbox/outbox (=src-projects/karaf_{input,output}_dir/geocodificacao/=,
+  gitignored) and in =geocode_result= (=address_input=). The Orbeon copy is
+  deleted right after the upload. Never commit them.
+- To delete a run and all its stored answers:
+  =DELETE FROM geocode_run WHERE id = '<uuid>'= (cascades to =geocode_result=).
+
+* Tests
+
+#+begin_src bash
+docker build --target test containers/fzl-gis     # unit tests (pytest) inside the build
+./bin/gis-smoke-test.sh [--strict] [--keep-run]   # live, against the running container
+#+end_src

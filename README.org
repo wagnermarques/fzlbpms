@@ -104,6 +104,7 @@ yet installed, and offers interactive prompts to install missing ones (pass
 | Flowable UI                 | =https://fzlbpms.local/flowable-ui/=         | =:8080= (=FZL_FLOWABLE_UI_PORT=) |
 | BPMN Drawer                 | =https://fzlbpms.local/bpmndrawer/=          | =:8085= (=FZL_BPMN_DRAWER_PORT=) |
 | Orbeon Forms                | =https://fzlbpms.local/orbeon/=              | =:8890= (=FZL_ORBEON_PORT=) |
+| Geocoding (upload form)     | =https://fzlbpms.local/orbeon/fr/fzlbpms/geocodificacao/new= | fzl-gis API =127.0.0.1:8895= (=FZL_GIS_PORT=) |
 | Eclipse Theia IDE           | =https://fzlbpms.local/theia/=               | =:3000= (=FZL_THEIA_PORT=) |
 | Keycloak SSO                | =https://fzlbpms.local/auth/=                | =:8083= (=FZL_KEYCLOAK_PORT=) |
 | Karaf Felix Web Console     | =https://fzlbpms.local/system/console=       | (internal =:8181=)          |
@@ -150,6 +151,18 @@ docker compose restart fzl-theia
 ./bin/karaf-console.sh
 ./bin/tail-karaf-log.sh
 ./bin/sync-karaf-deploy.sh
+#+end_src
+
+** Geocoding (fzl-gis)
+
+Latitude/longitude for CSV/Excel address files from CNEFE, BrasilAPI and
+Nominatim, kept side by side for comparison. See [[file:containers/fzl-gis/README.org][containers/fzl-gis/README.org]].
+
+#+begin_src bash
+./bin/run-stack.sh fzlbpms.local gis
+./bin/gis-cnefe-load.sh SP              # once per state
+./bin/gis-smoke-test.sh
+./bin/gis-geocode-file.sh enderecos.csv # or use the Orbeon form above
 #+end_src
 
 ** Publish Orbeon Forms

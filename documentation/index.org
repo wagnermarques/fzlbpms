@@ -2,6 +2,11 @@
 
 * Guides
 
+- [[file:../containers/fzl-gis/README.org][Geocoding with fzl-gis]] — CNEFE/IBGE, BrasilAPI and Nominatim side by
+  side: loading a state, the upload form, turning sources on or off, the
+  comparison view and summary functions, and the data policy. Design and
+  test log: [[file:../docs/features/gis-geocoding.md][docs/features/gis-geocoding.md]].
+
 - [[file:bpmns/index.org][Business processes (BPMN)]] — command-line tutorial: create a process
   project from the Maven archetype, edit the BPMN, archive it in Nexus and
   deploy it to the Flowable runtime.

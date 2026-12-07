@@ -1,0 +1,77 @@
+#+TITLE: geocodificacao
+
+* Overview
+
+Camel route that geocodes address files: a CSV or XLSX dropped in the inbox
+comes back in the outbox with the original rows plus latitude/longitude from
+each source (CNEFE, BrasilAPI, Nominatim) and a suggested best location. The
+geocoding itself happens in the =fzl-gis= container; this bundle only does
+the file handling (Feature doc: =docs/features/gis-geocoding.md=, Task 10).
+
+| Folder (inside Karaf)                              | Content                                             |
+|----------------------------------------------------+-----------------------------------------------------|
+| =/opt/karaf/input_data/geocodificacao/inbox=       | drop =*.csv= / =*.xlsx= here                        |
+| =.../inbox/.done/=, =.../inbox/.error/=            | processed input files (timestamp prefix)            |
+| =/opt/karaf/output_data/geocodificacao/outbox=     | =<name>.geocoded.csv/xlsx=, =<name>.geocoded.resumo.json=, =<name>.erro.txt= |
+
+Host side: =src-projects/karaf_input_dir/geocodificacao/= and
+=src-projects/karaf_output_dir/geocodificacao/= (gitignored: uploads may
+contain personal data). They belong to Karaf's user, so from the host use:
+
+#+begin_src bash
+./bin/gis-geocode-file.sh enderecos.csv            # waits and copies the result back
+./bin/gis-geocode-file.sh enderecos.cascade.xlsx   # cascade mode
+#+end_src
+
+* Input
+
+- CSV with any delimiter (=;= =,= TAB =|=), UTF-8 (with or without BOM) or
+  Windows-1252; or XLSX (first sheet, converted by =fzl-gis=).
+- First row is the header. Columns are recognised by name, ignoring accents
+  and case: =endereco= (free text), =logradouro=/=rua=, =numero=/=nº=,
+  =complemento=, =bairro=, =municipio=/=cidade=, =uf=/=estado=, =cep=.
+  Other columns are kept untouched in the output and not sent to =fzl-gis=.
+- At least a street (or free-text address) column or a CEP column is
+  required; otherwise the file goes to =.error= with an =.erro.txt= report.
+- =<name>.cascade.csv|xlsx= runs in cascade mode (CNEFE, then BrasilAPI, then
+  Nominatim only when needed: much faster). Any other name runs in compare
+  mode, where all three sources answer.
+
+* Output columns (appended)
+
+=gis_linha= (row number as Excel shows it), =gis_status= (=ok=,
+=nao_encontrado=, =endereco_insuficiente=, =erro_servico= = retry later),
+=gis_lat=, =gis_lon=, =gis_fonte=, =gis_precisao=, =gis_score=,
+=gis_endereco_encontrado=, =gis_confirmado_por=, =gis_divergente=; then
+=status/lat/lon/precisao/score/endereco= for =cnefe_=, =brasilapi_= and
+=nominatim_= (=nao_consultado= when cascade stopped before that source);
+=dist_cnefe_nominatim_m=, =dist_cnefe_brasilapi_m=,
+=dist_brasilapi_nominatim_m=; =gis_run_id= (the run in =fzl-gis=).
+
+CSV output is UTF-8 with BOM and the input's delimiter; XLSX output has
+coordinates as numbers and everything else as text.
+
+* Behaviour
+
+- Rows go to =fzl-gis= in batches of 50, one batch at a time (=fzl-gis= keeps
+  Nominatim at one request per 1.1 s). Socket timeout 240 s per batch.
+- =fzl-gis= unreachable (any =IOException=): retried 4 times, 15 s, 30 s,
+  60 s, 120 s. Safe, because a re-sent batch replaces its stored results.
+- Base URL: env =FZL_GIS_BASE_URL= (default =http://fzl-gis:8000/gis/api=).
+  Folders: env =GEOCOD_INBOX=, =GEOCOD_OUTBOX=.
+- No =camel-csv= needed: a small RFC 4180 reader/writer is in the bundle
+  (=Csv.java=). JSON parsing uses JsonPath from Karaf's =camel-jsonpath=
+  feature; =http:= comes from the =camel-http= feature.
+
+* Build and deploy
+
+#+begin_src bash
+cd src-projects/karaf_bundles/blueprint-osgi-camel-bundles/geocodificacao
+mvn test
+mvn install      # copies the jar to karaf_deploy_dir; Felix hot-deploys it in ~1 s
+#+end_src
+
+Check: =grep geocodificacao /opt/karaf/data/log/karaf.log= shows
+=Started geocodificacao-inbox=. The ownership gap described in
+=contatemeantes/README.org= (Karaf's entrypoint chowns the bind mounts on
+restart) applies here as well.

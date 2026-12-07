@@ -229,8 +229,8 @@ class CnefeProvider:
         upper = min((r for r in same_side if r.numero > n), key=lambda r: r.numero, default=None)
         if lower and upper and haversine_m(lower.lat, lower.lon, upper.lat, upper.lon) <= INTERPOLATE_MAX_GAP_M:
             t = (n - lower.numero) / (upper.numero - lower.numero)
-            lat = lower.lat + t * (upper.lat - lower.lat)
-            lon = lower.lon + t * (upper.lon - lower.lon)
+            lat = round(lower.lat + t * (upper.lat - lower.lat), 7)  # ~1 cm; more is noise
+            lon = round(lower.lon + t * (upper.lon - lower.lon), 7)
             return lat, lon, f"{lower.logradouro_norm}, ~{n} (entre {lower.numero} e {upper.numero})", \
                 {"entre": [lower.numero, upper.numero]}
         near = min(same_side, key=lambda r: abs(r.numero - n), default=None)

@@ -1,6 +1,6 @@
 # Feature: fzl-gis — Geocoding service + Camel file pipeline (CNEFE × BrasilAPI CEP × Nominatim)
 
-- **Status**: In Progress (Tasks 1–9 done; next: Task 10, Karaf bundle `geocodificacao`)
+- **Status**: In Progress (Tasks 1–10 done; next: Task 11, Orbeon upload form)
 - **Date**: 2026-12-06
 - **Author/Agent**: wagnermarques / Claude Code
 - **Target Components**:
@@ -285,11 +285,30 @@ Responsibilities are split like this:
   - Observation: Nominatim's street-level points vary between fresh queries. Praça da Sé was 57 m from CNEFE in Task 7 and 196 m now; Paulista 1561 went from 873 m to 809 m (a different OSM object on the same street). This is why the smoke test asserts only CNEFE coordinates, and why `geocode_result` keeps the answer each run actually got.
 
 ### Task 10: Karaf bundle `geocodificacao` (file ETL → fzl-gis → enriched file)
-- **Status**: [ ] Pending
+- **Status**: [x] Completed (2026-12-07)
 - **Justification**: Per §1.5 #3, Camel owns the files and ETL. The route: `file:` inbox (readLock=changed, move to `.done`, moveFailed to `.error`) → parse CSV (camel-csv; `.xlsx` first converted by `POST /gis/api/tabular/xlsx-to-csv`, §1.5 #6) → map columns (headers or a mapping file) → clean values (trim, postal code digits only, UF upper-case) → split into chunks of 50 → `http:` POST to `fzl-gis` (one at a time, so the Nominatim rate limit holds, with a socket timeout ≥ 180 s, see Task 8) → aggregate → write `.geocoded.csv/.xlsx` to the outbox. It follows the same pom and Blueprint conventions as `contatemeantes`, and config comes from env (`FZL_GIS_BASE_URL`).
-- **Affected Files/Components**: `src-projects/karaf_bundles/blueprint-osgi-camel-bundles/geocodificacao/` (pom.xml, `OSGI-INF/blueprint/geocodificacao.xml`, processors), `src-projects/karaf_input_dir/geocodificacao/`, `src-projects/karaf_output_dir/geocodificacao/`
-- **What Was Done**:
-  - Pending execution...
+- **Affected Files/Components**: `src-projects/karaf_bundles/blueprint-osgi-camel-bundles/geocodificacao/` (pom.xml, README.org, `OSGI-INF/blueprint/geocodificacao.xml`, `Csv`, `ColumnMapper`, `GeocodeJob`, `ParseInputProcessor`, `BuildBatchesProcessor`, `MergeBatchProcessor`, `WriteOutputProcessor`, `Json`, `GeocodificacaoTest`), `bin/gis-geocode-file.sh`, `.gitignore`, `containers/fzl-gis/app/geocode/providers/cnefe.py` (rounding)
+- **What Was Done** (2026-12-07):
+  - **Route** `geocodificacao-inbox` (context `geocodificacaoContext`): `file:` inbox (`include=(?i).*\.(csv|xlsx)`, `readLock=changed`, `readLockMinAge=2000`, move to `.done/<timestamp>-<name>`, moveFailed to `.error/…`). `.xlsx` → `POST /tabular/xlsx-to-csv`. Then: parse and map columns → `POST /runs` → batches of 50 in a **sequential** `split` (`stopOnException`) → `POST /geocode/batch` (socket timeout 240 s) → `POST /runs/{id}/finish` → write output (CSV, or `POST /tabular/csv-to-xlsx` for xlsx input) and `<name>.geocoded.resumo.json` to the outbox.
+  - Errors: an `IOException` (fzl-gis down, DNS, timeout) is retried 4 times with exponential back-off (15/30/60/120 s), which is safe because re-sending a batch replaces its results. Any other exception, and exhausted retries, go to route `geocodificacao-error-report`, which writes `<name>.erro.txt` to the outbox; the input moves to `.error/`.
+  - **Deviation 1: no `camel-csv`.** It isn't one of Karaf's boot features, and adding it would mean editing `org.apache.karaf.features.cfg` and rebuilding the Karaf image. Instead, `Csv.java` (an RFC 4180 reader/writer; detects the delimiter; reads UTF-8 with or without BOM and falls back to Windows-1252) keeps Karaf unchanged. JSON responses are parsed with JsonPath 2.8.0 / json-smart 2.4.7, already installed by the `camel-jsonpath` feature; `json-smart` is a test-only dependency. No compile dependency on `camel-http`, which is used only by URI. Bundle imports: `com.jayway.jsonpath [2.8,3)` and `org.apache.camel [3.21,4)`; jar 23 KB.
+  - **Deviation 2: header names only, no mapping file.** Column aliases are matched ignoring accents, case and punctuation (`Endereço`, `Nº`, `Cidade`, `Estado`, `CEP`…). A file without a street/free-text/CEP column fails with a message listing the accepted names. A mapping file can be added if a real file needs it.
+  - **Deviation 3: values are only trimmed in Camel.** CEP digits, UF and abbreviations are cleaned by fzl-gis's normalizer, so the cleaning rules stay in one place.
+  - **Mode by file name**: `<name>.cascade.csv|xlsx` → cascade, anything else → compare. Outputs keep `.cascade` in the name, so both modes can run on the same file without overwriting each other (bug found in the live test and fixed).
+  - **Output**: original header and rows unchanged, plus 32 columns: `gis_linha` (Excel row number, which is also the `ref` stored in `geocode_result`), `gis_status` (`ok` / `nao_encontrado` / `endereco_insuficiente` / `erro_servico`), best `gis_lat/lon/fonte/precisao/score/endereco_encontrado/confirmado_por/divergente`, then `status/lat/lon/precisao/score/endereco` per source (`nao_consultado` when cascade stopped before it), the three pairwise distances, and `gis_run_id`. CSV output is UTF-8 with BOM in the input's delimiter. XLSX output has coordinates as numbers.
+  - `URL` and folders come from env with defaults (`{{env:FZL_GIS_BASE_URL:http://fzl-gis:8000/gis/api}}`, `GEOCOD_INBOX`, `GEOCOD_OUTBOX`), so **Karaf did not need a restart or recreate**.
+  - `bin/gis-geocode-file.sh <file> [outdir]`: streams the file into the inbox as Karaf's user (dot-name, then rename), waits for the summary or `.erro.txt`, and copies the results back. The inbox and outbox belong to uid 999, so the host user can't write there directly.
+  - `.gitignore`: `src-projects/karaf_{input,output}_dir/geocodificacao/`, because uploads may contain personal data.
+  - fzl-gis: interpolated CNEFE points rounded to 7 decimals (they had 15).
+  - Tests: `mvn test` → **10 passed** (CSV quotes and line breaks, encodings, delimiter detection, header aliases, blank rows, mode, batch JSON, merge and output columns, status values, number formatting). fzl-gis: 160 passed.
+  - **Live** (bundle hot-deployed via `karaf_deploy_dir`: `Started geocodificacao-inbox` in 98 ms):
+    - `enderecos-sp-exemplo.csv` (12 rows, `;`): output in **4 s**. 41 columns, original columns identical, BOM present. Same results as the smoke test (row 3 `divergente: nominatim`, row 11 from Nominatim, outside SP). The summary JSON counted 12 rows. Input moved to `.done/`.
+    - `clientes.xlsx` (headers `Código, Endereço, Nº, Cidade, Estado, CEP`; one CEP stored as the number 4551060): 3 s, XLSX output, `gis_lat` numeric, original values unchanged.
+    - `clientes.cascade.xlsx`: CNEFE answered rows 1–3 and the others were `nao_consultado`; the unknown street on row 4 went through all three sources.
+    - `sem-endereco.csv` (`nome;telefone`): `.erro.txt` with the message, input in `.error/`, helper exit 1.
+    - **Resilience**: fzl-gis stopped, file sent, fzl-gis started 25 s later. The first call failed at 00:18:19, the retry succeeded, and the output was written at 00:18:38 with no manual step.
+  - Clean-up: test inputs and outputs removed; five duplicate test runs deleted from `geocode_run`. Kept: `task8-live.csv` (6 rows) and `enderecos-sp-exemplo.csv` (12 rows) as sample data for Task 12.
+  - Not done: Karaf container recreate (not needed, thanks to the env defaults).
 
 ### Task 11: Orbeon upload form → Camel → inbox
 - **Status**: [ ] Pending
@@ -306,6 +325,7 @@ Responsibilities are split like this:
   - Pending execution...
 
 ## 3. Verification & Validation
+- 2026-12-07 (Task 10): `mvn test` 10 passed; fzl-gis 160 passed; bundle Active in Karaf; CSV, XLSX, cascade, bad-file and fzl-gis-restart runs all as expected (details in Task 10).
 - 2026-12-07 (Task 9): 160 tests passed; `./bin/gis-smoke-test.sh` PASS warm and cold (cache cleared: 11.3 s, then 0.1 s fully cached); unreachable → exit 2.
 - 2026-12-06 (Task 8): 158 tests passed; live 6-row batch stored and summarized; Nominatim spacing held under parallel rows; xlsx↔CSV round trip; Karaf → fzl-gis POST OK.
 - 2026-12-06 (Task 7): 146 tests passed; live test of 9 addresses on all providers (table in Task 7); cache rerun 0.6 s; storage round-trip OK.

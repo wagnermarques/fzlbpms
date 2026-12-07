@@ -265,3 +265,8 @@ workspaces/etec-coord-workspace/sigurh--pontuacaodocente/**/*.png
 
 # fzl-gis: downloaded CNEFE/IBGE files (hundreds of MB per state)
 containers/fzl-gis/data/
+
+# geocodificacao (docs/features/gis-geocoding.md, Task 10): uploaded address
+# files and their geocoded outputs may contain personal data; never commit them.
+src-projects/karaf_input_dir/geocodificacao/
+src-projects/karaf_output_dir/geocodificacao/

@@ -1,0 +1,75 @@
+package fzlbpms.geocodificacao;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * State of one input file while it goes through the route (exchange property
+ * "geocodeJob"). Split sub-exchanges share this object, so each batch response
+ * is merged into the same instance.
+ */
+public class GeocodeJob {
+
+	public static final String PROPERTY = "geocodeJob";
+
+	final String fileName;
+	final String mode;
+	final char delimiter;
+	final List<String> header;
+	final List<List<String>> rows; // data rows, padded to the header width
+	final Map<String, Integer> mapping;
+	String runId;
+	/** spreadsheet row number (header = 1) -> fzl-gis row answer */
+	final Map<Integer, Map<String, Object>> results = Collections.synchronizedMap(new LinkedHashMap<>());
+
+	GeocodeJob(String fileName, String mode, char delimiter, List<String> header, List<List<String>> rows,
+			Map<String, Integer> mapping) {
+		this.fileName = fileName;
+		this.mode = mode;
+		this.delimiter = delimiter;
+		this.header = header;
+		this.rows = rows;
+		this.mapping = mapping;
+	}
+
+	/** Row number as Excel shows it: the header is row 1, the first data row is 2. */
+	static int ref(int dataIndex) {
+		return dataIndex + 2;
+	}
+
+	public String getFileName() {
+		return fileName;
+	}
+
+	public String getMode() {
+		return mode;
+	}
+
+	public String getRunId() {
+		return runId;
+	}
+
+	public int getRowCount() {
+		return rows.size();
+	}
+
+	public int getResultCount() {
+		return results.size();
+	}
+
+	/** "enderecos.xlsx" -> "enderecos"; "x.cascade.csv" -> "x.cascade", so the two modes never overwrite each other. */
+	public String getBaseName() {
+		return fileName.replaceAll("(?i)\\.(csv|xlsx)$", "");
+	}
+
+	public List<String> mappedColumns() {
+		List<String> out = new ArrayList<>();
+		for (Map.Entry<String, Integer> e : mapping.entrySet()) {
+			out.add(header.get(e.getValue()) + " -> " + e.getKey());
+		}
+		return out;
+	}
+}

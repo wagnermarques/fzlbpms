@@ -28,6 +28,7 @@ RUN pip install -r requirements.txt
 
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 COPY app ./app
+COPY samples ./samples
 RUN chmod 755 /usr/local/bin/docker-entrypoint.sh \
     && addgroup -S gis && adduser -S -G gis -h /opt/fzl-gis gis \
     && mkdir -p /data/cnefe && chown gis:gis /data/cnefe

@@ -1,0 +1,13 @@
+id;local;logradouro;numero;complemento;bairro;municipio;uf;cep
+1;Edifício comercial (Vila Olímpia);Rua Funchal;418;;Vila Olímpia;São Paulo;SP;04551-060
+2;MASP;Av. Paulista;1578;;Bela Vista;São Paulo;SP;
+3;Faculdade de Medicina da USP (tipo errado: é avenida);R. Dr. Arnaldo;455;;Cerqueira César;São Paulo;SP;
+4;Rua Augusta;Rua Augusta;2690;;Jardins;São Paulo;SP;
+5;Nome com erro de digitação;Rua Funchau;418;;;Sao Paulo;SP;
+6;Número que não existe no CNEFE (interpolado);Av. Paulista;1561;;;São Paulo;SP;
+7;Só CEP e número (ViaCEP completa);;418;;;;;04551060
+8;Praça da Sé (CEP genérico);Praça da Sé;S/N;;Sé;São Paulo;SP;01001-000
+9;Unicamp (Campinas);Rua Carlos Gomes;241;;Cidade Universitária;Campinas;SP;13083-970
+10;Santos (grafia Ana/Anna);Avenida Ana Costa;340;;;Santos;SP;
+11;Fora de SP (CNEFE não carregado);Rua XV de Novembro;100;;Centro;Curitiba;PR;
+12;Endereço insuficiente;;;;;Campinas;SP;

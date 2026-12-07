@@ -1,6 +1,6 @@
 # Feature: fzl-gis — Geocoding service + Camel file pipeline (CNEFE × BrasilAPI CEP × Nominatim)
 
-- **Status**: In Progress (Tasks 1–8 done; next: Task 9, smoke test)
+- **Status**: In Progress (Tasks 1–9 done; next: Task 10, Karaf bundle `geocodificacao`)
 - **Date**: 2026-12-06
 - **Author/Agent**: wagnermarques / Claude Code
 - **Target Components**:
@@ -270,11 +270,19 @@ Responsibilities are split like this:
   - Worst-case time for a batch: 50 rows × up to 2 Nominatim queries × 1.1 s ≈ 110 s when nothing is cached, so Camel's socket timeout should be **≥ 180 s** (Task 10).
 
 ### Task 9: `fzl-gis` tests and smoke test
-- **Status**: [ ] Pending
+- **Status**: [x] Completed (2026-12-07)
 - **Justification**: The global rules require verification before completion. Unit tests cover normalization, the providers and compare/cascade. The smoke test sends a sample of known SP addresses to the running container with CNEFE SP loaded, which proves the database, all three providers and result storage work end to end before Camel is involved.
-- **Affected Files/Components**: `containers/fzl-gis/tests/`, `containers/fzl-gis/samples/enderecos-sp-exemplo.csv`, `bin/gis-smoke-test.sh`
-- **What Was Done**:
-  - Pending execution...
+- **Affected Files/Components**: `containers/fzl-gis/app/smoke.py`, `containers/fzl-gis/samples/enderecos-sp-exemplo.csv`, `containers/fzl-gis/tests/test_smoke_sample.py`, `containers/fzl-gis/Dockerfile` (`COPY samples`), `bin/gis-smoke-test.sh`
+- **What Was Done** (2026-12-07):
+  - `samples/enderecos-sp-exemplo.csv`: 12 rows of public places, `;`-separated like a Brazilian Excel export, with extra columns (`id`, `local`) that a real upload would also have. It covers an exact address, the wrong street type, a typo, a number missing from CNEFE, CEP + number only, a generic CEP, Campinas, Santos (Ana/Anna), another state, and an address with too little information. It is also the sample input for Task 10.
+  - `app/smoke.py` (`python -m app.smoke [--strict] [--keep-run] [--csv FILE] [--base-url URL]`), run in the container by `bin/gis-smoke-test.sh`. Steps: (1) health and migrations; (2) CSV → xlsx → CSV round trip identical; (3) a run plus a compare batch with **per-row expectations for CNEFE** (precision, known point within 30 m, matched street, ladder step, ViaCEP-filled fields, not_found reasons, best present or absent); (4) the run summary counts every row; (5) the same batch again: every final external answer comes from the cache, < 5 s; (6) cascade stops at CNEFE. The smoke run is deleted afterwards, so it doesn't mix with real files in the comparison (`--keep-run` keeps it).
+  - CNEFE checks are hard because the data is local and deterministic. External providers are soft: `unavailable`/`disabled` only warn (`--strict` makes them fail), and `error` fails. Exit codes: 0 pass, 1 a check failed, 2 the service is unreachable.
+  - `tests/test_smoke_sample.py`: the sample file and the expectations stay in step (one expectation per id, fits one batch, key rows normalize as designed). **160 tests passed.**
+  - Runs:
+    - Warm (cache filled by earlier tests): PASS, 0 failed, 0 warnings, batch 0.2 s.
+    - **Cold**: deleted the 31 cache rows, all left by Tasks 7–8 tests. Result: PASS, batch **11.3 s** for 12 rows (Nominatim at 1.1 s spacing), second pass **0.1 s** with 22/22 external answers cached. Row 3 (`R. Dr. Arnaldo`) is flagged `divergente: [nominatim]`, as in Task 8.
+    - `--base-url http://127.0.0.1:9/...` → exit 2.
+  - Observation: Nominatim's street-level points vary between fresh queries. Praça da Sé was 57 m from CNEFE in Task 7 and 196 m now; Paulista 1561 went from 873 m to 809 m (a different OSM object on the same street). This is why the smoke test asserts only CNEFE coordinates, and why `geocode_result` keeps the answer each run actually got.
 
 ### Task 10: Karaf bundle `geocodificacao` (file ETL → fzl-gis → enriched file)
 - **Status**: [ ] Pending
@@ -298,6 +306,7 @@ Responsibilities are split like this:
   - Pending execution...
 
 ## 3. Verification & Validation
+- 2026-12-07 (Task 9): 160 tests passed; `./bin/gis-smoke-test.sh` PASS warm and cold (cache cleared: 11.3 s, then 0.1 s fully cached); unreachable → exit 2.
 - 2026-12-06 (Task 8): 158 tests passed; live 6-row batch stored and summarized; Nominatim spacing held under parallel rows; xlsx↔CSV round trip; Karaf → fzl-gis POST OK.
 - 2026-12-06 (Task 7): 146 tests passed; live test of 9 addresses on all providers (table in Task 7); cache rerun 0.6 s; storage round-trip OK.
 - 2026-12-06 (Task 6): 117 tests passed; normalizer round-trip on real CNEFE SP addresses: 100% (3,000), 100% (5,000), 100% (5,000 unseen).

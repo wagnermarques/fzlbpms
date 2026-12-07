@@ -1,6 +1,6 @@
 # Feature: fzl-gis — Geocoding service + Camel file pipeline (CNEFE × BrasilAPI CEP × Nominatim)
 
-- **Status**: In Progress (Tasks 1–7 done; next: Task 8, JSON API compare/cascade)
+- **Status**: In Progress (Tasks 1–8 done; next: Task 9, smoke test)
 - **Date**: 2026-12-06
 - **Author/Agent**: wagnermarques / Claude Code
 - **Target Components**:
@@ -231,11 +231,43 @@ Responsibilities are split like this:
   - Tests: **146 passed**.
 
 ### Task 8: JSON API — single and batch, compare and cascade
-- **Status**: [ ] Pending
+- **Status**: [x] Completed (2026-12-06)
 - **Justification**: This is the contract Camel uses. Batches of ≤ 50 keep each HTTP call short enough for Camel's timeouts even when Nominatim is needed (about 50 s worst case), and don't need a job queue in `fzl-gis`. Camel's splitter takes care of large files. Pairwise distances (PostGIS geography / haversine) and a `best` pick are computed on the server so every client gets the same numbers. A `run_id` groups the rows of one file for analysis.
-- **Affected Files/Components**: `app/api/geocode.py`, `app/geocode/compare.py`, `app/geocode/cascade.py`, `tests/test_api.py`
-- **What Was Done**:
-  - Pending execution...
+- **Affected Files/Components**: `app/api/geocode.py`, `app/api/tabular.py`, `app/geocode/compare.py`, `app/geocode/service.py`, `app/tabular.py`, `app/main.py`, `tests/test_api.py`
+- **What Was Done** (2026-12-06):
+  - **Endpoints** (all under `/gis/api`, OpenAPI at `/gis/api/docs`):
+    | Method | Path | Purpose |
+    |---|---|---|
+    | POST | `/runs` `{source_name, mode, row_count}` | open a run (one file) → `{run_id}` |
+    | POST | `/geocode` `{address, mode, providers?, min_precision?, include_raw?, run_id?, ref?}` | one address; stored when `run_id` + `ref` are given |
+    | POST | `/geocode/batch` `{run_id?, mode, rows: [{ref, ...address}]}` | ≤ 50 rows (422 above), unique `ref`s, answer in input order |
+    | POST | `/runs/{id}/finish` | sets `finished_at`, returns the summary |
+    | GET | `/runs/{id}` | counts per provider / status / precision |
+    | POST | `/tabular/xlsx-to-csv?sheet=&delimiter=` | raw `.xlsx` body → UTF-8 CSV |
+    | POST | `/tabular/csv-to-xlsx?delimiter=` | raw CSV body (UTF-8 or cp1252, delimiter sniffed) → `.xlsx` |
+  - Address fields: `endereco` (free text), `logradouro`, `numero`, `complemento`, `bairro`, `municipio`, `uf`, `cep`, all optional; numbers accepted (`cep: 4551060` → `04551060`); unknown columns ignored.
+  - Each row answer: `address_key`, `normalized`, `enrichment` (ViaCEP status, filled fields, from_cache), `results` keyed by provider, `distances_m` (pairwise haversine), `best` with `confirmado_por` (other providers ≤ 300 m away) and `divergente` (a CEP-or-better answer > 1 km away: rows worth a human look).
+  - **best** rule (`compare.py`): finest precision, then score, then cnefe > nominatim > brasilapi.
+  - **cascade**: CNEFE → BrasilAPI → Nominatim, stops at the first `ok` with precision ≥ `min_precision` (default `logradouro`); providers not reached are left out of the answer and the storage. BrasilAPI's city-level answers never stop the cascade.
+  - `service.py` (deviation: one module instead of `compare.py` + `cascade.py`): normalize → ViaCEP enrichment when there's a CEP and street/city/bairro is missing → providers; a provider exception becomes status `error` without failing the batch; an address with neither street nor CEP calls nobody (`endereco_insuficiente`). Batch rows run on 4 threads; the shared limiter keeps Nominatim at 1 request / 1.1 s.
+  - Tabular: integral floats lose `.0`, dates → ISO-8601, trailing empty rows/columns dropped; in CSV → xlsx, plain integers stay text (CEPs keep the leading zero), decimals become numbers (lat/lon), and cells starting with `=` are written as text, never as formulas. 20 MB limit (413).
+  - Pool closed on shutdown (FastAPI lifespan).
+  - Tests: `tests/test_api.py` (11, fake providers and in-memory store), plus a threaded limiter test → **158 passed**.
+  - **Live checks**:
+    - 6-row batch stored under a run, **1.9 s**:
+      | ref | input | best | notes |
+      |---|---|---|---|
+      | 2 | Rua Funchal, 418 + CEP | cnefe numero | confirmed by nominatim (93 m) |
+      | 3 | free text "Av. Paulista, 1578 - Bela Vista, São Paulo - SP" | cnefe numero | confirmed (69 m) |
+      | 4 | R. Dr. Arnaldo, numero 455 | cnefe numero | `divergente: [nominatim]` (15.8 km, wrong street) |
+      | 5 | Rua Augusta, 2690 | cnefe numero | confirmed (11 m) |
+      | 6 | Avenida **Ana** Costa, 340, Santos | nominatim numero 0.9 | CNEFE found AVENIDA **ANNA** COSTA only by fuzzy match (0.675); confirmed within 107 m |
+      | 7 | only "Campinas" | none | `endereco_insuficiente` |
+      The run summary counted 6 rows: CNEFE 5 ok (all `numero`), Nominatim 5 ok, BrasilAPI 1 ok (`municipio`).
+    - 8 uncached Nominatim rows in one batch: 8.0 s (7 gaps × 1.1 s = 7.7 s minimum), so the limit holds under parallel rows.
+    - xlsx → CSV: a CEP stored as a number comes out as `4551060` and `1578.0` as `1578`; CSV → xlsx: `04551060` stays text, lat/lon numeric.
+    - From the Karaf container: `POST http://fzl-gis:8000/gis/api/geocode` (cascade, CEP + number only) → CNEFE `numero`, ViaCEP filled street/bairro/city/UF. **Note for Task 10:** the running Karaf container predates `FZL_GIS_BASE_URL` (created 2026-12-04) and gets it on its next recreate. The default value already ends in `/gis/api`, so routes append only `/geocode`, `/runs`, etc.
+  - Worst-case time for a batch: 50 rows × up to 2 Nominatim queries × 1.1 s ≈ 110 s when nothing is cached, so Camel's socket timeout should be **≥ 180 s** (Task 10).
 
 ### Task 9: `fzl-gis` tests and smoke test
 - **Status**: [ ] Pending
@@ -246,7 +278,7 @@ Responsibilities are split like this:
 
 ### Task 10: Karaf bundle `geocodificacao` (file ETL → fzl-gis → enriched file)
 - **Status**: [ ] Pending
-- **Justification**: Per §1.5 #3, Camel owns the files and ETL. The route: `file:` inbox (readLock=changed, move to `.done`, moveFailed to `.error`) → parse CSV (camel-csv) or XLSX (POI, per Task 1) → map columns (headers or a mapping file) → clean values (trim, postal code digits only, UF upper-case) → split into chunks of 50 → `http:` POST to `fzl-gis` (one at a time, so the Nominatim rate limit holds, with a socket timeout ≥ 120 s) → aggregate → write `.geocoded.csv/.xlsx` to the outbox. It follows the same pom and Blueprint conventions as `contatemeantes`, and config comes from env (`FZL_GIS_BASE_URL`).
+- **Justification**: Per §1.5 #3, Camel owns the files and ETL. The route: `file:` inbox (readLock=changed, move to `.done`, moveFailed to `.error`) → parse CSV (camel-csv; `.xlsx` first converted by `POST /gis/api/tabular/xlsx-to-csv`, §1.5 #6) → map columns (headers or a mapping file) → clean values (trim, postal code digits only, UF upper-case) → split into chunks of 50 → `http:` POST to `fzl-gis` (one at a time, so the Nominatim rate limit holds, with a socket timeout ≥ 180 s, see Task 8) → aggregate → write `.geocoded.csv/.xlsx` to the outbox. It follows the same pom and Blueprint conventions as `contatemeantes`, and config comes from env (`FZL_GIS_BASE_URL`).
 - **Affected Files/Components**: `src-projects/karaf_bundles/blueprint-osgi-camel-bundles/geocodificacao/` (pom.xml, `OSGI-INF/blueprint/geocodificacao.xml`, processors), `src-projects/karaf_input_dir/geocodificacao/`, `src-projects/karaf_output_dir/geocodificacao/`
 - **What Was Done**:
   - Pending execution...
@@ -266,6 +298,7 @@ Responsibilities are split like this:
   - Pending execution...
 
 ## 3. Verification & Validation
+- 2026-12-06 (Task 8): 158 tests passed; live 6-row batch stored and summarized; Nominatim spacing held under parallel rows; xlsx↔CSV round trip; Karaf → fzl-gis POST OK.
 - 2026-12-06 (Task 7): 146 tests passed; live test of 9 addresses on all providers (table in Task 7); cache rerun 0.6 s; storage round-trip OK.
 - 2026-12-06 (Task 6): 117 tests passed; normalizer round-trip on real CNEFE SP addresses: 100% (3,000), 100% (5,000), 100% (5,000 unseen).
 - 2026-12-06 (Task 5): 31 tests passed; RR trial matches spike; SP loaded 22,953,725 → 13,336,599 addresses, 275,658 CEPs (4,819 generic); reload idempotent; DB 4,180 MB after VACUUM FULL.

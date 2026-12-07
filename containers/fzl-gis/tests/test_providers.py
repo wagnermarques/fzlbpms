@@ -226,3 +226,25 @@ def test_brasilapi_city_reference_point_is_municipio_precision():
     r = p.geocode(normalize({"cep": "04551-060"}))
     assert (r.status, r.precision, r.score) == ("ok", "municipio", 0.2)
     assert r.raw["provavel_centro_municipio"] is True
+
+
+def test_limiter_spacing_holds_across_threads():
+    """Batch rows run in parallel threads; the shared limiter must still space calls."""
+    import threading
+    import time
+    lim = MinIntervalLimiter(0.05)
+    stamps, lock = [], threading.Lock()
+
+    def worker():
+        for _ in range(3):
+            lim.wait()
+            with lock:
+                stamps.append(time.monotonic())
+    threads = [threading.Thread(target=worker) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    stamps.sort()
+    assert len(stamps) == 12
+    assert min(b - a for a, b in zip(stamps, stamps[1:])) >= 0.05 - 0.005

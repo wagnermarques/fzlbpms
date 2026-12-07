@@ -1,14 +1,26 @@
 """fzl-gis HTTP API (FastAPI). All routes live under /gis/api."""
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 import psycopg
 from fastapi import APIRouter, FastAPI
 from fastapi.responses import JSONResponse
 
 from app import __version__
+from app.api import geocode as geocode_api
+from app.api import tabular as tabular_api
 from app.config import load_settings
+from app.db import close_pool
 
 settings = load_settings()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    close_pool()
+
 
 app = FastAPI(
     title="fzl-gis",
@@ -16,6 +28,7 @@ app = FastAPI(
     docs_url="/gis/api/docs",
     openapi_url="/gis/api/openapi.json",
     redoc_url=None,
+    lifespan=lifespan,
 )
 api = APIRouter(prefix="/gis/api")
 
@@ -51,4 +64,6 @@ def health() -> JSONResponse:
     return JSONResponse(body, status_code=200 if db["ok"] else 503)
 
 
+api.include_router(geocode_api.router)
+api.include_router(tabular_api.router)
 app.include_router(api)

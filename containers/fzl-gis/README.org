@@ -69,7 +69,7 @@ row and source). Migration =004_comparison.sql= adds:
 | =v_geocode_comparison=               | one row per input row: each source's status/point/precision, pairwise distances (m), =n_ok=, best pick |
 | =gis_provider_summary(run_id)=       | per source: rows asked, =ok= %, not found, transient errors, answers per precision |
 | =gis_pair_summary(run_id)=           | per pair of sources: rows where both answered, median/p90/max distance, ≤ 300 m, > 1 km |
-| =gis_distance_m(...)=, =gis_precision_rank(p)= | helpers (haversine; PostGIS is not available on this server) |
+| =gis_distance_m(...)=, =gis_precision_rank(p)= | helpers (haversine, plain SQL; PostGIS 3.5 is also enabled since 2026-12-07) |
 
 =run_id= =NULL= means all runs. The best pick follows the same rule as the
 API (=app/geocode/compare.py=); =tests/test_comparison.py= and the smoke test

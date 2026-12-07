@@ -1,28 +1,17 @@
-FROM postgres:16-alpine
+# PostgreSQL 16 with PostGIS, from the official PostGIS image (built on
+# postgres:16-alpine, so the existing data volume stays compatible).
+# Do not 'apk add postgis' on postgres:16-alpine: Alpine's package is built
+# for its own postgresql18 and the PG16 server never sees it
+# (docs/features/gis-geocoding.md, Â§1.5 #9).
+FROM postgis/postgis:16-3.5-alpine
 
-# Define as variáveis de ambiente para localização
-# LANG e LC_ALL são importantes para definir o locale do banco de dados para Português do Brasil
+# Locale pt_BR (also passed to initdb via POSTGRES_INITDB_ARGS in docker-compose.yml)
 ENV LANG pt_BR.UTF-8
 ENV LC_ALL pt_BR.UTF-8
 
-# Instala o pacote postgresql-contrib e as dependências do PostGIS
-# 'build-base' e 'proj-dev', 'geos-dev', 'gdal-dev' são necessárias para compilar o PostGIS
-# 'postgis' é o pacote que contém a extensão PostGIS
-RUN apk add --no-cache postgresql-contrib postgis \
-    build-base \
-    proj-dev \
-    geos-dev \
-    gdal-dev \
-    # Limpa o cache para reduzir o tamanho da imagem
-    && rm -rf /var/cache/apk/*
+# Note: docker-compose.yml mounts init-scripts/ over /docker-entrypoint-initdb.d,
+# which hides the image's own 10_postgis.sh. Harmless: those scripts only run on
+# an empty volume, and each database enables PostGIS itself when it needs it
+# (fzl-gis does so at startup).
 
-# ou ativar extensões automaticamente na primeira inicialização.
-# Se você tiver um arquivo chamado 'init.sql' ou 'init.sh' na mesma pasta,
-# ele será executado automaticamente pelo PostgreSQL.
-# Exemplo: COPY init.sql /docker-entrypoint-initdb.d/
-
-# Expõe a porta padrão do PostgreSQL
 EXPOSE 5432
-
-# O comando padrão para iniciar o PostgreSQL já está definido na imagem base
-# CMD ["postgres"]

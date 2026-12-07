@@ -53,7 +53,7 @@ Responsibilities are split like this:
 **`fzl-gis`**
 - [x] Image builds on Alpine; runs with `./bin/run-stack.sh <domain> gis`; internal only (`http://fzl-gis:8000` on `fzl-network`, optional host port for dev). No nginx route is needed.
 - [x] On start it creates (idempotently) the `fzlgis` database and role in `fzl-postgresql`, with `pg_trgm` and `unaccent` enabled (and `postgis` when the server provides it, see §1.5 #9).
-  - PostGIS is not usable on this server (§1.5 #9); distances use plain-SQL haversine (`gis_distance_m`).
+  - Distances use plain-SQL haversine (`gis_distance_m`), written while PostGIS was unusable (§1.5 #9). Since 2026-12-07 PostGIS 3.5 is enabled in `fzlgis` and can be used by future migrations.
 - [x] `fzl-gis cnefe load --uf SP` loads CNEFE for SP. Re-running it replaces that state's rows without duplicates.
 - [x] `POST /gis/api/geocode` (one address) and `POST /gis/api/geocode/batch` (≤ 50 addresses) both accept `mode=compare` (default: all three providers) and `mode=cascade` (stop at the first hit, kept for later use).
 - [x] The compare response gives, per provider: `lat`, `lon`, `precision`, `score`, `matched_address`, `status`. It also gives the pairwise distances in metres and a suggested `best` result (ranked by precision).
@@ -96,6 +96,7 @@ Responsibilities are split like this:
 7. **ViaCEP enrichment** (approved 2026-12-06): an optional step *before* geocoding that fills the official street/neighbourhood/city/IBGE code from the postal code. It is **not** a fourth coordinate source.
 8. **BrasilAPI CEP v2** stays the second method; its outages are recorded as statuses (`unavailable`, `no_coordinates`, `not_found`), not errors.
 9. **No hard PostGIS dependency for now** (2026-12-06): Task 3 found that PostGIS doesn't load in `fzl-postgresql` (see Task 3). The schema stores `lat`/`lon` as `double precision`; distances (haversine) and centres (averages) are computed without PostGIS. Startup enables PostGIS automatically when it's available, so a later migration can add `geometry` columns.
+   - **Update 2026-12-07 (fixed):** `fzl-postgresql` now builds `FROM postgis/postgis:16-3.5-alpine` (same PG16 major, data volume kept; 16.14 → 16.15). `fzl-gis` enabled PostGIS 3.5.7 at its next start (`postgis=on`, health `"postgis": true`). Haversine stays: it is tested and needs nothing more.
 
 ## 2. Task Breakdown & Justifications
 
@@ -392,6 +393,7 @@ Responsibilities are split like this:
 - 2026-12-07 (Task 10): `mvn test` 10 passed; fzl-gis 160 passed; bundle Active in Karaf; CSV, XLSX, cascade, bad-file and fzl-gis-restart runs all as expected (details in Task 10).
 - 2026-12-07 (Task 9): 160 tests passed; `./bin/gis-smoke-test.sh` PASS warm and cold (cache cleared: 11.3 s, then 0.1 s fully cached); unreachable → exit 2.
 - 2026-12-06 (Task 8): 158 tests passed; live 6-row batch stored and summarized; Nominatim spacing held under parallel rows; xlsx↔CSV round trip; Karaf → fzl-gis POST OK.
+- 2026-12-07 (PostGIS fix, after Task 12): image rebuilt on `postgis/postgis:16-3.5-alpine`; `fzl-postgresql` recreated → healthy, `pg_available_extensions` lists postgis 3.5.7; `fzl-gis` restart → `postgis=on`, `/gis/api/health` `"postgis": true`; `./bin/gis-smoke-test.sh` → PASS; Orbeon form page 200 with no DB errors.
 - 2026-12-06 (Task 7): 146 tests passed; live test of 9 addresses on all providers (table in Task 7); cache rerun 0.6 s; storage round-trip OK.
 - 2026-12-06 (Task 6): 117 tests passed; normalizer round-trip on real CNEFE SP addresses: 100% (3,000), 100% (5,000), 100% (5,000 unseen).
 - 2026-12-06 (Task 5): 31 tests passed; RR trial matches spike; SP loaded 22,953,725 → 13,336,599 addresses, 275,658 CEPs (4,819 generic); reload idempotent; DB 4,180 MB after VACUUM FULL.
@@ -420,7 +422,7 @@ Responsibilities are split like this:
   - Orbeon 2025.1 never sends file bytes and refuses outside calls to its persistence API. Reading its database works, but property types matter: declaring an `xs:integer` where Orbeon expects `xs:string` breaks the whole form. After any properties change, always open the form page and read the Orbeon log.
   - Keep rules in one place, or test that the copies agree. The SQL best pick repeats `compare.py`, so a unit test and the smoke test check that both give the same answer.
 - **Open items (user decisions, outside this feature):**
-  - PostGIS in `fzl-postgresql` (PG16 server vs PG18 package);
-  - replacing placeholder passwords (`FZL_ORBEON_CRYPTO_PASSWORD`, which causes Orbeon's red banner, and the Postgres admin default);
+  - ~~PostGIS in `fzl-postgresql`~~: fixed 2026-12-07 (§1.5 #9);
+  - ~~`FZL_ORBEON_CRYPTO_PASSWORD` placeholder~~: replaced in `.env` 2026-12-07, Orbeon's red banner is gone; the Postgres admin default password remains;
   - the column-mapping override file, if a real file ever needs it;
-  - loading more states (`./bin/gis-cnefe-load.sh <UF>`).
+  - loading more states (`./bin/gis-cnefe-load.sh <UF>`): not needed for now (user, 2026-12-07).

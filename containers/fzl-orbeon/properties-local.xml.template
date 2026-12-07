@@ -230,9 +230,11 @@
         value="Geocodificar"/>
 
     <!-- Same 20 MB as fzl-gis /tabular and the bundle; nginx allows 25 MB on /orbeon/. -->
+    <!-- as="xs:string" on purpose: Orbeon 2025.1's components.xsl reads it
+         as a string; xs:integer makes every page of this form fail. -->
     <property
-        as="xs:integer"
-        name="oxf.fr.detail.attachment.max-size.fzlbpms.geocodificacao"
+        as="xs:string"
+        name="oxf.fr.detail.attachment.max-size-per-file.fzlbpms.geocodificacao"
         value="20971520"/>
 
     <!-- =====================================================================

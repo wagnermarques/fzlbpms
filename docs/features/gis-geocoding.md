@@ -1,6 +1,6 @@
 # Feature: fzl-gis — Geocoding service + Camel file pipeline (CNEFE × BrasilAPI CEP × Nominatim)
 
-- **Status**: In Progress (Tasks 1–10 done; Task 11 deployed, browser test pending; next: Task 12)
+- **Status**: In Progress (Tasks 1–11 done; next: Task 12, comparison view and docs)
 - **Date**: 2026-12-06
 - **Author/Agent**: wagnermarques / Claude Code
 - **Target Components**:
@@ -311,7 +311,7 @@ Responsibilities are split like this:
   - Not done: Karaf container recreate (not needed, thanks to the env defaults).
 
 ### Task 11: Orbeon upload form → Camel → inbox
-- **Status**: [-] In Progress (built and deployed; waiting for a real browser submit)
+- **Status**: [x] Completed
 - **Justification**: Users must not need filesystem access. The upload form is the entry point (§1.5 #3). It follows the `orbeon-form-for-human-tasks` skill: Orbeon `send()` to a Camel endpoint protected by `FZL_ORBEON_BRIDGE_SECRET`, which saves the attachment into the inbox and returns where the result will appear.
 - **Affected Files/Components**: `src-projects/orbeon-forms/geocodificacao/form.xhtml`, `src-projects/orbeon-forms/publish_forms.py`, `containers/fzl-orbeon/properties-local.xml.template`, `geocodificacao` bundle (`Upload`, `UploadProcessor`, `OrbeonAttachments`, `Jobs`, `JobsProcessor`, `Html`, `Env`, blueprint, pom, `UploadTest`), `containers/fzl-nginx/nginx-shared/app-server.conf`, `docker-compose.yml`, bundle `README.org`
 - **What Was Done**:
@@ -345,7 +345,13 @@ Responsibilities are split like this:
       - Result: 202, file queued as `<uuid>__Enderecos_teste.csv`, Orbeon rows deleted (0 left).
       - The status page showed "concluída".
       - `/resultado` gave a UTF-8-with-BOM CSV with the original columns and `gis_status=ok` CNEFE points for all 3 rows; `/resumo` gave 200.
-  - Pending: a real browser submit through the Orbeon form (needs a signed-in session).
+  - **Bug found in the browser test, fixed**: the first signed-in visit gave Orbeon's error page, because the attachment size property was declared `as="xs:integer"`. Orbeon 2025.1's `components.xsl` reads it as `xs:string?`. Changed it to `as="xs:string"` and the current name `oxf.fr.detail.attachment.max-size-per-file.*` (template fixed; live file patched without a restart; image rebuilt). The earlier `curl` check had passed only because Orbeon had not read the new properties yet. Lesson: after changing properties, open the form page and look at the Orbeon log.
+  - **Real browser test** (Chrome, signed in through Keycloak):
+    - Opened `/orbeon/fr/fzlbpms/geocodificacao/new` and attached `containers/fzl-gis/samples/enderecos-sp-exemplo.csv` (public addresses).
+    - **Geocodificar** gave the "Arquivo recebido" page, with Orbeon's copy deleted (0 data and 0 attachment rows left).
+    - The "Ver andamento" link opened `/geocodificacao/jobs/<id>` through nginx, showing "Geocodificação concluída".
+    - The result matches the smoke test: 11 rows `ok` (8 `numero`, 1 `numero_aproximado`, 2 `logradouro`) and row 12 `endereco_insuficiente`. The summary lists all 12 rows saved.
+  - Known, not from this task: Orbeon shows a red "configuração incompleta" banner because `FZL_ORBEON_CRYPTO_PASSWORD` in `.env` is still a placeholder. Changing it is the user's decision.
 
 ### Task 12: Comparison view and documentation
 - **Status**: [ ] Pending
@@ -355,7 +361,7 @@ Responsibilities are split like this:
   - Pending execution...
 
 ## 3. Verification & Validation
-- 2026-12-07 (Task 11): `mvn -o clean install` 15 passed; bundle started with jetty on 9099; 403/400/202 paths and the nginx gate checked live; simulated Orbeon submit geocoded end to end and the Orbeon copy was deleted (details in Task 11).
+- 2026-12-07 (Task 11): `mvn -o clean install` 15 passed; bundle started with jetty on 9099; 403/400/202 paths and the nginx gate checked live; simulated and real browser submits geocoded end to end, and the Orbeon copy was deleted (details in Task 11).
 - 2026-12-07 (Task 10): `mvn test` 10 passed; fzl-gis 160 passed; bundle Active in Karaf; CSV, XLSX, cascade, bad-file and fzl-gis-restart runs all as expected (details in Task 10).
 - 2026-12-07 (Task 9): 160 tests passed; `./bin/gis-smoke-test.sh` PASS warm and cold (cache cleared: 11.3 s, then 0.1 s fully cached); unreachable → exit 2.
 - 2026-12-06 (Task 8): 158 tests passed; live 6-row batch stored and summarized; Nominatim spacing held under parallel rows; xlsx↔CSV round trip; Karaf → fzl-gis POST OK.

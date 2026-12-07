@@ -23,6 +23,29 @@ contain personal data). They belong to Karaf's user, so from the host use:
 ./bin/gis-geocode-file.sh enderecos.cascade.xlsx   # cascade mode
 #+end_src
 
+* Upload from the browser (Orbeon form)
+
+Form =fzlbpms/geocodificacao= (=https://fzlbpms.local/orbeon/fr/fzlbpms/geocodificacao/new=,
+source =src-projects/orbeon-forms/geocodificacao/form.xhtml=, Task 11):
+the user picks a =.csv= / =.xlsx= (≤ 20 MB) and a mode and presses
+*Geocodificar*. Orbeon runs =save= then =send(content="xml")= to this bundle:
+
+| Endpoint (Karaf port 9099)                        | Who calls it                 | What it does |
+|---------------------------------------------------+------------------------------+--------------|
+| =POST /geocodificacao/upload?documento=<docId>=   | =fzl-orbeon= only (not in nginx); header =X-Orbeon-Shared-Secret= | reads the attachment from Orbeon's DB, writes =inbox/<jobId>__<name>[.cascade].csv/xlsx=, deletes the Orbeon document, answers with a page linking to the job |
+| =GET /geocodificacao/jobs/<jobId>=                | browser, via nginx behind the Keycloak sign-in | status page (refreshes every 15 s while running) |
+| =GET /geocodificacao/jobs/<jobId>/resultado=, =/resumo= | same                    | downloads (the job id is stripped from the file name) |
+
+Why the database: =send()= never carries file bytes, only the attachment
+URL, and Orbeon answers 403 to its persistence API from outside callers.
+The attachment is read from =orbeon_form_data_attach= (app/form fixed to
+=fzlbpms/geocodificacao=) with the env =ORBEON_DB_HOST/PORT/USER/PASS=,
+=FZL_ORBEON_DB_NAME=. The PostgreSQL driver is embedded in the bundle.
+Why delete: the addresses may be personal data; the inbox copy is enough.
+
+The job state is read from the file names only: =outbox/<jobId>__*.geocoded.resumo.json=
+→ done, =*.erro.txt= → failed, =inbox/<jobId>__*= → waiting/running.
+
 * Input
 
 - CSV with any delimiter (=;= =,= TAB =|=), UTF-8 (with or without BOM) or

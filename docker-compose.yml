@@ -361,6 +361,15 @@ services:
       TASKTODAY_VAPID_SUBJECT: ${TASKTODAY_VAPID_SUBJECT:-mailto:admin@fzlbpms.local}
       # fzl-gis geocoding API, called by the geocodificacao bundle.
       FZL_GIS_BASE_URL: ${FZL_GIS_BASE_URL:-http://fzl-gis:8000/gis/api}
+      # Orbeon's own database: the geocodificacao bundle reads the file uploaded
+      # through the Orbeon form from it (Orbeon's persistence API answers 403
+      # to outside callers), and the orbeonforms bundle reads the form
+      # catalogue. Same admin role fzl-orbeon itself uses.
+      ORBEON_DB_HOST: fzl-postgresql
+      ORBEON_DB_PORT: "5432"
+      FZL_ORBEON_DB_NAME: ${FZL_ORBEON_DB_NAME:-orbeon}
+      ORBEON_DB_USER: ${FZL_POSTGRES_USER:?}
+      ORBEON_DB_PASS: ${FZL_POSTGRES_PASSWORD:?}
       # Evasão Escolar bundle — evasao_* tables in fzldb (fzl-postgresql)
       EVASAO_DB_HOST: fzl-postgresql
       EVASAO_DB_PORT: "5432"

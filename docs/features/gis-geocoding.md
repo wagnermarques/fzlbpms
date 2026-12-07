@@ -1,6 +1,6 @@
 # Feature: fzl-gis — Geocoding service + Camel file pipeline (CNEFE × BrasilAPI CEP × Nominatim)
 
-- **Status**: In Progress (Tasks 1–10 done; next: Task 11, Orbeon upload form)
+- **Status**: In Progress (Tasks 1–10 done; Task 11 deployed, browser test pending; next: Task 12)
 - **Date**: 2026-12-06
 - **Author/Agent**: wagnermarques / Claude Code
 - **Target Components**:
@@ -311,11 +311,41 @@ Responsibilities are split like this:
   - Not done: Karaf container recreate (not needed, thanks to the env defaults).
 
 ### Task 11: Orbeon upload form → Camel → inbox
-- **Status**: [ ] Pending
-- **Justification**: Users must not need filesystem access. The upload form is the entry point (§1.5 #3). It follows the `orbeon-form-for-human-tasks` skill: Orbeon `send()` to a Camel REST endpoint protected by `FZL_ORBEON_BRIDGE_SECRET`, which saves the attachment into the inbox and returns where the result will appear.
-- **Affected Files/Components**: Orbeon form definition, a Camel REST route in `geocodificacao`
+- **Status**: [-] In Progress (built and deployed; waiting for a real browser submit)
+- **Justification**: Users must not need filesystem access. The upload form is the entry point (§1.5 #3). It follows the `orbeon-form-for-human-tasks` skill: Orbeon `send()` to a Camel endpoint protected by `FZL_ORBEON_BRIDGE_SECRET`, which saves the attachment into the inbox and returns where the result will appear.
+- **Affected Files/Components**: `src-projects/orbeon-forms/geocodificacao/form.xhtml`, `src-projects/orbeon-forms/publish_forms.py`, `containers/fzl-orbeon/properties-local.xml.template`, `geocodificacao` bundle (`Upload`, `UploadProcessor`, `OrbeonAttachments`, `Jobs`, `JobsProcessor`, `Html`, `Env`, blueprint, pom, `UploadTest`), `containers/fzl-nginx/nginx-shared/app-server.conf`, `docker-compose.yml`, bundle `README.org`
 - **What Was Done**:
-  - Pending execution...
+  - **How the file reaches Camel (deviation from the plan).** Orbeon's `send()` never carries file bytes, only the attachment's URL (checked in Orbeon 2025.1's `universal-submission.xml`: no multipart serialization). Karaf can't fetch that URL either: Orbeon answers 403 to `/fr/service/persistence/...` from outside callers (tested from the Karaf container). So the button runs `require-valid then save then send(content="xml")`: `save` puts the attachment into Orbeon's own PostgreSQL, and the bundle reads it from `orbeon_form_data_attach`, the way the `orbeonforms` bundle already reads that database. XML rather than JSON because it keeps the user's file name (`@filename`).
+  - **Form** `fzlbpms/geocodificacao` (hand-written, clean names `envio/arquivo`, `envio/modo`): file field (`fr:attachment`, required, constraint `.csv`/`.xlsx`), mode radio (compare default / cascade) with explanatory hints. Published with `publish_form()` for this form only (the other forms in the DB were not touched). Form-specific button `home geocodificar` ("Geocodificar"), attachment max size 20 MB.
+  - **Bundle endpoints** on Karaf port 9099 (camel-jetty, already a boot feature):
+    - `POST /geocodificacao/upload?documento={fr:document-id()}`. Steps: constant-time check of `X-Orbeon-Shared-Secret` (403); parse the XML with DOCTYPE disabled; validate the doc id, the attachment name (`<hash>.bin`), the extension and the size (20 MB) (400 page in Portuguese); read the bytes (app/form fixed in the SQL); write `inbox/.<name>.part` and atomically rename it to `inbox/<jobId>__<safe name>[.cascade].csv|xlsx` (the mode comes from the form; `.cascade` in the user's name is dropped); delete the Orbeon document (data, index rows, attachments) in one transaction, because the addresses may be personal data; answer 202 with a page linking to the job. The route has its own error handler, so a failure here never reaches the file route's `.erro.txt` report.
+    - `GET /geocodificacao/jobs/<jobId>[/resultado|/resumo]`: the job state comes from file names only (`resumo.json` written last → done; `.erro.txt` → failed; still in inbox → running), so there is no extra state to keep in sync. The status page refreshes every 15 s while running. Downloads strip the job id from the name. The job id must be a UUID, so there is no path traversal.
+  - **Packaging**: PostgreSQL driver 42.7.4 embedded (this Karaf has no driver bundle). `camel-bundle-plugin` writes the manifest, so `Embed-Dependency` and `Import-Package` (Camel, JsonPath, slf4j, blueprint required; only the driver's extras optional) go in its configuration, and `maven-dependency-plugin` 3.3.0 (the version in the offline repo) copies the jar into the classes folder. Bundle 1.06 MB.
+  - **Wiring**:
+    - `docker-compose.yml`: Karaf gets `ORBEON_DB_HOST/PORT/USER/PASS` and `FZL_ORBEON_DB_NAME`. These were missing before, so the `orbeonforms` bundle's DB access would also have fallen back to a wrong password. Port 9099 is not published on the host.
+    - nginx:
+      - new `location /geocodificacao/jobs/` behind the same oauth2-proxy gate as `/orbeon/`; the upload path is not published;
+      - `client_max_body_size 25m` on `/orbeon/` (the 1 MB default would refuse most spreadsheets).
+  - **Tests**: `UploadTest` adds 5 tests:
+    - parsing the Orbeon XML; DOCTYPE/XXE refused;
+    - bad attachment references and document ids;
+    - safe names and mode suffix;
+    - secret comparison;
+    - job state from files, and HTML escaping of the error text.
+    - `mvn -o clean install`: 15 tests pass (10 + 5).
+  - **Deploy** (approved by the user): `docker compose build fzl-orbeon fzl-nginx`; `docker compose up -d --no-deps fzl-orbeon fzl-nginx fzl-karaf-camel-integration`.
+  - **Live checks**:
+    - Endpoint behaviour:
+      - no secret → 403;
+      - `.xls` → 400 "Envie um arquivo .csv ou .xlsx";
+      - unauthenticated `GET /geocodificacao/jobs/…` through nginx → 302 to the Keycloak login;
+      - `POST /geocodificacao/upload` through nginx does not reach Karaf.
+    - Simulated Orbeon submit:
+      - Setup: inserted an attachment row holding 3 public sample addresses, then posted the XML Orbeon sends.
+      - Result: 202, file queued as `<uuid>__Enderecos_teste.csv`, Orbeon rows deleted (0 left).
+      - The status page showed "concluída".
+      - `/resultado` gave a UTF-8-with-BOM CSV with the original columns and `gis_status=ok` CNEFE points for all 3 rows; `/resumo` gave 200.
+  - Pending: a real browser submit through the Orbeon form (needs a signed-in session).
 
 ### Task 12: Comparison view and documentation
 - **Status**: [ ] Pending
@@ -325,6 +355,7 @@ Responsibilities are split like this:
   - Pending execution...
 
 ## 3. Verification & Validation
+- 2026-12-07 (Task 11): `mvn -o clean install` 15 passed; bundle started with jetty on 9099; 403/400/202 paths and the nginx gate checked live; simulated Orbeon submit geocoded end to end and the Orbeon copy was deleted (details in Task 11).
 - 2026-12-07 (Task 10): `mvn test` 10 passed; fzl-gis 160 passed; bundle Active in Karaf; CSV, XLSX, cascade, bad-file and fzl-gis-restart runs all as expected (details in Task 10).
 - 2026-12-07 (Task 9): 160 tests passed; `./bin/gis-smoke-test.sh` PASS warm and cold (cache cleared: 11.3 s, then 0.1 s fully cached); unreachable → exit 2.
 - 2026-12-06 (Task 8): 158 tests passed; live 6-row batch stored and summarized; Nominatim spacing held under parallel rows; xlsx↔CSV round trip; Karaf → fzl-gis POST OK.

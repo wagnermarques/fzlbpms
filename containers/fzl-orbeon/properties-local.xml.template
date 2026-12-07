@@ -191,6 +191,51 @@
         value="Criar organização"/>
 
     <!-- =====================================================================
+         fzlbpms — geocodificacao: planilha de endereços -> fzl-gis
+         (docs/features/gis-geocoding.md, Task 11)
+
+         Form-specific (app.form) like create-organization: this is not a
+         Flowable task form, so it must not fall into the fzlbpms.* wildcard.
+
+         Orbeon's send() never carries the file bytes, only the attachment's
+         URL, so the process saves first (the attachment lands in Orbeon's
+         own PostgreSQL) and then sends the form data as XML (the XML keeps
+         the user's file name in @filename; JSON does not). The Karaf bundle
+         geocodificacao reads the attachment by {fr:document-id()}, queues it
+         for geocoding, deletes the Orbeon copy (the addresses may be
+         personal data) and answers with a page linking to
+         /geocodificacao/jobs/<id>, shown in place of the form (replace=all).
+         ===================================================================== -->
+    <property
+        as="xs:string"
+        name="oxf.fr.detail.buttons.fzlbpms.geocodificacao"
+        value="home geocodificar"/>
+
+    <property
+        as="xs:string"
+        name="oxf.fr.detail.process.geocodificar.fzlbpms.geocodificacao">
+        require-valid
+        then save
+        then send(
+            uri = "http://fzl-karaf-camel-integration:9099/geocodificacao/upload?documento={fr:document-id()}",
+            content = "xml",
+            headers = "X-Orbeon-Shared-Secret: ${ORBEON_BRIDGE_SECRET}",
+            replace = "all"
+        )
+    </property>
+
+    <property
+        as="xs:string"
+        name="oxf.fr.resource.fzlbpms.geocodificacao.pt.detail.buttons.geocodificar"
+        value="Geocodificar"/>
+
+    <!-- Same 20 MB as fzl-gis /tabular and the bundle; nginx allows 25 MB on /orbeon/. -->
+    <property
+        as="xs:integer"
+        name="oxf.fr.detail.attachment.max-size.fzlbpms.geocodificacao"
+        value="20971520"/>
+
+    <!-- =====================================================================
          fzlbpms — GENERIC: concluir uma tarefa humana do Flowable
 
          Esta é a única fiação necessária para qualquer formulário usado como

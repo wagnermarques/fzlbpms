@@ -48,6 +48,13 @@
 			<groupId>org.apache.camel</groupId>
 			<artifactId>camel-jsonpath</artifactId>
 		</dependency>
+		<!-- Reads the uploaded file from Orbeon's database (Task 11). Embedded in
+		     the bundle: this Karaf has no PostgreSQL driver bundle. -->
+		<dependency>
+			<groupId>org.postgresql</groupId>
+			<artifactId>postgresql</artifactId>
+			<version>42.7.4</version>
+		</dependency>
 		<dependency>
 			<groupId>org.apache.camel.karaf</groupId>
 			<artifactId>camel-blueprint</artifactId>
@@ -99,14 +106,45 @@
 						<Export-Package>
 							fzlbpms.geocodificacao
 						</Export-Package>
+						<Embed-Dependency>postgresql;scope=compile;inline=false</Embed-Dependency>
+						<Import-Package>org.apache.camel.*,com.jayway.jsonpath.*,org.slf4j.*,org.osgi.service.blueprint.*,javax.xml.*,org.w3c.dom.*,*;resolution:=optional</Import-Package>
 					</instructions>
 				</configuration>
 			</plugin>
 
+			<!-- The manifest goal below only writes META-INF/MANIFEST.MF; the
+			     embedded driver jar has to be put into the classes folder by hand
+			     so maven-jar-plugin packs it (Bundle-ClassPath points at it). -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-dependency-plugin</artifactId>
+				<version>3.3.0</version>
+				<executions>
+					<execution>
+						<id>embed-postgresql</id>
+						<phase>process-classes</phase>
+						<goals>
+							<goal>copy-dependencies</goal>
+						</goals>
+						<configuration>
+							<includeArtifactIds>postgresql</includeArtifactIds>
+							<outputDirectory>${project.build.outputDirectory}</outputDirectory>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
 			<plugin>
 				<groupId>org.apache.camel</groupId>
 				<artifactId>camel-bundle-plugin</artifactId>
 				<version>${camel.version}</version>
+				<!-- this plugin writes the manifest, so the instructions go here too -->
+				<configuration>
+					<instructions>
+						<Export-Package>fzlbpms.geocodificacao</Export-Package>
+						<Embed-Dependency>postgresql;scope=compile;inline=false</Embed-Dependency>
+						<Import-Package>org.apache.camel.*,com.jayway.jsonpath.*,org.slf4j.*,org.osgi.service.blueprint.*,javax.xml.*,org.w3c.dom.*,*;resolution:=optional</Import-Package>
+					</instructions>
+				</configuration>
 				<executions>
 					<execution>
 						<id>bundle-manifest</id>

@@ -1,0 +1,113 @@
+<xh:html xmlns:xh="http://www.w3.org/1999/xhtml"
+         xmlns:xf="http://www.w3.org/2002/xforms"
+         xmlns:xs="http://www.w3.org/2001/XMLSchema"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xmlns:ev="http://www.w3.org/2001/xml-events"
+         xmlns:xi="http://www.w3.org/2001/XInclude"
+         xmlns:xxi="http://orbeon.org/oxf/xml/xinclude"
+         xmlns:xxf="http://orbeon.org/oxf/xml/xforms"
+         xmlns:fr="http://orbeon.org/oxf/xml/form-runner"
+         xmlns:saxon="http://saxon.sf.net/">
+    <xh:head>
+        <!-- Geocodificação de planilha de endereços (docs/features/gis-geocoding.md, Task 11).
+             Standalone form (not a Flowable task): its button "Geocodificar" runs
+             save + send(xml) to the geocodificacao Karaf bundle, which takes the
+             saved attachment from Orbeon's database, queues it for fzl-gis and
+             deletes the Orbeon copy. Wiring: containers/fzl-orbeon/properties-local.xml.template. -->
+        <xh:title>Geocodificar planilha de endereços</xh:title>
+        <xf:model id="fr-form-model" xxf:expose-xpath-types="true">
+            <xf:instance id="fr-form-instance" xxf:exclude-result-prefixes="#all">
+                <form>
+                    <envio>
+                        <arquivo filename="" mediatype="" size=""/>
+                        <modo>compare</modo>
+                    </envio>
+                </form>
+            </xf:instance>
+
+            <xf:bind id="fr-form-binds" ref="instance('fr-form-instance')">
+                <xf:bind id="envio-bind" name="envio" ref="envio">
+                    <xf:bind id="arquivo-bind" name="arquivo" ref="arquivo" type="xf:anyURI" required="true()"
+                             constraint="not(xxf:non-blank(string(.))) or matches(lower-case(@filename), '\.(csv|xlsx)$')"/>
+                    <xf:bind id="modo-bind" name="modo" ref="modo" required="true()"/>
+                </xf:bind>
+            </xf:bind>
+
+            <xf:instance id="fr-form-metadata" xxf:readonly="true" xxf:exclude-result-prefixes="#all">
+                <metadata>
+                    <application-name>fzlbpms</application-name>
+                    <form-name>geocodificacao</form-name>
+                    <title xml:lang="pt">Geocodificar planilha de endereços</title>
+                    <description xml:lang="pt">Envia uma planilha CSV ou Excel de endereços e devolve latitude e longitude de três fontes abertas (CNEFE/IBGE, BrasilAPI, Nominatim).</description>
+                    <version-comment>1.0.0</version-comment>
+                </metadata>
+            </xf:instance>
+
+            <xf:instance id="fr-form-attachments" xxf:exclude-result-prefixes="#all">
+                <attachments/>
+            </xf:instance>
+
+            <xf:instance id="fr-form-resources" xxf:readonly="false" xxf:exclude-result-prefixes="#all">
+                <resources>
+                    <resource xml:lang="pt">
+                        <envio>
+                            <label>Planilha de endereços</label>
+                        </envio>
+                        <arquivo>
+                            <label>Arquivo (.csv ou .xlsx, até 20 MB)</label>
+                            <hint>A primeira linha deve ter os nomes das colunas, por exemplo: logradouro (ou endereço), número, bairro, município (ou cidade), UF (ou estado), CEP. Colunas com outros nomes são mantidas no resultado sem alteração.</hint>
+                            <alert>Envie um arquivo .csv ou .xlsx</alert>
+                        </arquivo>
+                        <modo>
+                            <label>Modo</label>
+                            <hint>Depois de enviar, aparece um link para acompanhar o andamento e baixar o resultado.</hint>
+                            <item>
+                                <label>Comparar as três fontes</label>
+                                <hint>Cada linha consulta CNEFE, BrasilAPI e Nominatim; mais lento (cerca de 1 a 2 s por linha)</hint>
+                                <value>compare</value>
+                            </item>
+                            <item>
+                                <label>Cascata (mais rápido)</label>
+                                <hint>Para na primeira fonte que acha a rua ou o número; as outras só são consultadas quando preciso</hint>
+                                <value>cascade</value>
+                            </item>
+                        </modo>
+                    </resource>
+                </resources>
+            </xf:instance>
+        </xf:model>
+    </xh:head>
+    <xh:body>
+        <fr:view>
+            <fr:body>
+                <fr:section id="envio-section" bind="envio-bind">
+                    <xf:label ref="$form-resources/envio/label"/>
+                    <fr:grid id="envio-grid">
+                        <xh:tr>
+                            <xh:td>
+                                <fr:attachment id="arquivo-control" bind="arquivo-bind" class="fr-attachment">
+                                    <xf:label ref="$form-resources/arquivo/label"/>
+                                    <xf:hint ref="$form-resources/arquivo/hint"/>
+                                    <xf:alert ref="$form-resources/arquivo/alert"/>
+                                </fr:attachment>
+                            </xh:td>
+                        </xh:tr>
+                        <xh:tr>
+                            <xh:td>
+                                <xf:select1 id="modo-control" appearance="full" bind="modo-bind">
+                                    <xf:label ref="$form-resources/modo/label"/>
+                                    <xf:hint ref="$form-resources/modo/hint"/>
+                                    <xf:itemset ref="$form-resources/modo/item">
+                                        <xf:label ref="label"/>
+                                        <xf:value ref="value"/>
+                                        <xf:hint ref="hint"/>
+                                    </xf:itemset>
+                                </xf:select1>
+                            </xh:td>
+                        </xh:tr>
+                    </fr:grid>
+                </fr:section>
+            </fr:body>
+        </fr:view>
+    </xh:body>
+</xh:html>

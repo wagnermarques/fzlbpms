@@ -62,6 +62,16 @@ FORMS = [
         "title": "Chamadas Online — Revisão de Alunos",
         "description": "Formulário de conferência e homologação da importação de alunos via CSV no Chamadas Online.",
     },
+    {
+        # Formulário avulso (não é tarefa): botão próprio "Geocodificar" em
+        # properties-local.xml.template. docs/features/gis-geocoding.md, Task 11.
+        "dir": "geocodificacao",
+        "app": "fzlbpms",
+        "form": "geocodificacao",
+        "doc_id": "fb-geocodificacao",
+        "title": "Geocodificar planilha de endereços",
+        "description": "Envia uma planilha CSV ou Excel de endereços e devolve latitude e longitude de três fontes abertas (CNEFE/IBGE, BrasilAPI, Nominatim).",
+    },
 ]
 
 

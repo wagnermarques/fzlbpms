@@ -13,6 +13,8 @@ import org.apache.camel.Processor;
  * GET /geocodificacao/jobs/{id}            status page (refreshes itself while running)
  * GET /geocodificacao/jobs/{id}/resultado  the geocoded file
  * GET /geocodificacao/jobs/{id}/resumo     the run summary (JSON)
+ * GET /geocodificacao/jobs/{id}/mapa       the points on a map (MapPage)
+ * GET /geocodificacao/jobs/{id}/pontos     the points as JSON, for the map (MapData)
  *
  * <p>Reached only through nginx's /geocodificacao/jobs/ location, behind the
  * Keycloak sign-in; the job id is a random UUID.
@@ -40,9 +42,34 @@ public class JobsProcessor implements Processor {
 		case "resumo":
 			download(ex, s.state == Jobs.State.DONE ? s.summary : null);
 			return;
+		case "mapa":
+			if (s.state != Jobs.State.DONE) {
+				UploadProcessor.reply(ex, 404, Html.page("Ainda não disponível", "<p>O resultado ainda não existe.</p>", 0));
+				return;
+			}
+			UploadProcessor.reply(ex, 200, MapPage.html(Upload.userName(s.result.getFileName().toString())));
+			return;
+		case "pontos":
+			if (s.state != Jobs.State.DONE) {
+				json(ex, 404, "{\"erro\":\"resultado ainda não existe\"}");
+				return;
+			}
+			byte[] data = Files.readAllBytes(s.result);
+			if (s.result.getFileName().toString().endsWith(".xlsx")) {
+				data = ColumnsProcessor.xlsxToCsv(data);
+			}
+			json(ex, 200, MapData.json(data));
+			return;
 		default:
 			UploadProcessor.reply(ex, 404, Html.page("Não encontrado", "<p>Endereço inválido.</p>", 0));
 		}
+	}
+
+	private static void json(Exchange ex, int code, String body) {
+		ex.getMessage().setHeader(Exchange.HTTP_RESPONSE_CODE, code);
+		ex.getMessage().setHeader(Exchange.CONTENT_TYPE, "application/json; charset=utf-8");
+		ex.getMessage().setHeader("Cache-Control", "no-store");
+		ex.getMessage().setBody(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
 	}
 
 	private static void download(Exchange ex, Path file) throws Exception {
@@ -68,7 +95,8 @@ public class JobsProcessor implements Processor {
 			return Html.page("Geocodificação concluída",
 					"<div class=\"box ok\"><p><b>" + Html.esc(Upload.userName(s.result.getFileName().toString()))
 							+ "</b> está pronto.</p></div>"
-							+ "<p><a class=\"btn\" href=\"" + base + "/resultado\">Baixar resultado</a>"
+							+ "<p><a class=\"btn\" href=\"" + base + "/mapa\">Ver no mapa</a>"
+							+ "<a class=\"btn\" href=\"" + base + "/resultado\">Baixar resultado</a>"
 							+ "<a class=\"btn\" href=\"" + base + "/resumo\">Resumo (JSON)</a></p>"
 							+ "<p>O arquivo traz as colunas originais e, ao lado, <code>gis_status</code>,"
 							+ " <code>gis_lat</code>/<code>gis_lon</code> (melhor resposta), a precisão e a resposta de"

@@ -35,6 +35,7 @@ the user picks a =.csv= / =.xlsx= (≤ 20 MB) and a mode and presses
 | =POST /geocodificacao/upload?documento=<docId>=   | =fzl-orbeon= only (not in nginx); header =X-Orbeon-Shared-Secret= | reads the attachment from Orbeon's DB, writes =inbox/<jobId>__<name>[.cascade].csv/xlsx=, deletes the Orbeon document, answers with a page linking to the job |
 | =GET /geocodificacao/jobs/<jobId>=                | browser, via nginx behind the Keycloak sign-in | status page (refreshes every 15 s while running) |
 | =GET /geocodificacao/jobs/<jobId>/resultado=, =/resumo= | same                    | downloads (the job id is stripped from the file name) |
+| =GET /geocodificacao/jobs/<jobId>/mapa=, =/pontos= | same                         | map of the points (Leaflet + OpenStreetMap tiles, colour = precision, filters by UF/precision/text) and its JSON (=docs/features/geocodificacao-mapa.md=) |
 
 Why the database: =send()= never carries file bytes, only the attachment
 URL, and Orbeon answers 403 to its persistence API from outside callers.

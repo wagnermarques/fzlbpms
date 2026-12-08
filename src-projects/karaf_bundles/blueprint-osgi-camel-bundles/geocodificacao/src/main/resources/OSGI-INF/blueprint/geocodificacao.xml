@@ -19,6 +19,8 @@
   Upload from the browser (Task 11), port 9099:
     POST /geocodificacao/upload?documento=<id>   from Orbeon send() (shared secret);
          copies the attachment into the inbox as <jobId>__<name>.csv|xlsx
+    POST /geocodificacao/colunas?documento=<id>  from the form's "Ler colunas" (shared secret);
+         answers XML with the header row and the columns (ColumnsProcessor)
     GET  /geocodificacao/jobs/<jobId>[/resultado|/resumo]   status and download,
          published by nginx behind the Keycloak sign-in
 -->
@@ -36,8 +38,12 @@
 	</bean>
 	<bean id="mergeBatchProcessor" class="fzlbpms.geocodificacao.MergeBatchProcessor" />
 	<bean id="writeOutputProcessor" class="fzlbpms.geocodificacao.WriteOutputProcessor" />
+	<bean id="columnChoiceCleanup" class="fzlbpms.geocodificacao.ColumnChoiceCleanup" />
 	<bean id="orbeonAttachments" class="fzlbpms.geocodificacao.OrbeonAttachments" />
 	<bean id="uploadProcessor" class="fzlbpms.geocodificacao.UploadProcessor">
+		<property name="attachments" ref="orbeonAttachments" />
+	</bean>
+	<bean id="columnsProcessor" class="fzlbpms.geocodificacao.ColumnsProcessor">
 		<property name="attachments" ref="orbeonAttachments" />
 	</bean>
 	<bean id="jobsProcessor" class="fzlbpms.geocodificacao.JobsProcessor" />
@@ -81,7 +87,7 @@
 			</choice>
 
 			<process ref="parseInputProcessor" />
-			<log message="geocodificacao: ${exchangeProperty.geocodeJob.rowCount} linhas, modo ${exchangeProperty.geocodeJob.mode}, colunas ${exchangeProperty.geocodeJob.mappedColumns()}" />
+			<log message="geocodificacao: cabeçalho na linha ${exchangeProperty.geocodeJob.headerRow}, ${exchangeProperty.geocodeJob.rowCount} linhas, modo ${exchangeProperty.geocodeJob.mode}, colunas ${exchangeProperty.geocodeJob.mappedColumns()}" />
 
 			<removeHeaders pattern="*" excludePattern="CamelFile.*" />
 			<setHeader name="CamelHttpMethod"><constant>POST</constant></setHeader>
@@ -126,11 +132,13 @@
 			<setBody><simple>${exchangeProperty.geocodSummary}</simple></setBody>
 			<toD uri="file:{{env:GEOCOD_OUTBOX:/opt/karaf/output_data/geocodificacao/outbox}}?fileName=${exchangeProperty.geocodeJob.baseName}.geocoded.resumo.json&amp;charset=UTF-8" />
 			<log message="geocodificacao: ${exchangeProperty.geocodFileName} -> ${exchangeProperty.geocodOutName} (run ${exchangeProperty.geocodRunId})" />
+			<process ref="columnChoiceCleanup" />
 		</route>
 
 		<route id="geocodificacao-error-report">
 			<from uri="direct:geocod-error-report" />
 			<log loggingLevel="ERROR" message="geocodificacao: falha em ${exchangeProperty.geocodFileName}: ${exception.message}" />
+			<process ref="columnChoiceCleanup" />
 			<setBody>
 				<simple>Arquivo: ${exchangeProperty.geocodFileName}
 Quando: ${date:now:yyyy-MM-dd HH:mm:ss}
@@ -156,6 +164,23 @@ O arquivo foi movido para inbox/.error/. Corrija e envie de novo.
 			</onException>
 			<convertBodyTo type="byte[]" />
 			<process ref="uploadProcessor" />
+			<removeHeaders pattern="*" excludePattern="CamelHttpResponseCode|Content-Type" />
+		</route>
+
+		<!-- "Ler colunas" in the Orbeon form. Not published by nginx either. -->
+		<route id="geocodificacao-colunas">
+			<from uri="jetty:http://0.0.0.0:{{env:GEOCOD_HTTP_PORT:9099}}/geocodificacao/colunas?httpMethodRestrict=POST&amp;mapHttpMessageFormUrlEncodedBody=false" />
+			<onException>
+				<exception>java.lang.Exception</exception>
+				<handled><constant>true</constant></handled>
+				<removeHeaders pattern="*" />
+				<log loggingLevel="ERROR" message="geocodificacao: leitura de colunas falhou: ${exception}" />
+				<setHeader name="CamelHttpResponseCode"><constant>200</constant></setHeader>
+				<setHeader name="Content-Type"><constant>application/xml; charset=utf-8</constant></setHeader>
+				<setBody><constant>&lt;resposta&gt;&lt;erro&gt;Erro ao ler as colunas. Tente de novo; se persistir, avise o administrador.&lt;/erro&gt;&lt;colunas/&gt;&lt;sugestao/&gt;&lt;/resposta&gt;</constant></setBody>
+			</onException>
+			<convertBodyTo type="byte[]" />
+			<process ref="columnsProcessor" />
 			<removeHeaders pattern="*" excludePattern="CamelHttpResponseCode|Content-Type" />
 		</route>
 

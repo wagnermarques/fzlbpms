@@ -357,6 +357,10 @@ Responsibilities are split like this:
     - The result matches the smoke test: 11 rows `ok` (8 `numero`, 1 `numero_aproximado`, 2 `logradouro`) and row 12 `endereco_insuficiente`. The summary lists all 12 rows saved.
   - Known, not from this task: Orbeon shows a red "configuração incompleta" banner because `FZL_ORBEON_CRYPTO_PASSWORD` in `.env` is still a placeholder. Changing it is the user's decision.
 
+### Task 11b: Choose the address columns in the form ("Ler colunas")
+- **Status**: [x] Completed (2026-12-08). Details in [geocodificacao-escolha-de-colunas.md](geocodificacao-escolha-de-colunas.md).
+- **Justification**: Real files (CNEAS public report) have title lines above the header and column names no alias list guesses; the user picks the address column or the parts in the form.
+
 ### Task 12: Comparison view and documentation
 - **Status**: [x] Completed
 - **Justification**: Comparing the three methods is the stated goal of this phase. The SQL view `v_geocode_comparison` (and a summary query: coverage per provider, median distance between providers, precision distribution) turns stored results into an answer. The docs cover loading states, turning providers on or off, the inbox/outbox flow, and the data policy (§1.5 #4).

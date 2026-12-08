@@ -30,17 +30,24 @@ public final class Csv {
 		}
 	}
 
-	/** The candidate (; , TAB |) that appears most often, outside quotes, in the first line. */
+	/**
+	 * The candidate (; , TAB |) that appears most often, outside quotes, in the
+	 * first 30 lines: more than one line, because exports may start with title
+	 * lines that have no delimiter at all.
+	 */
 	public static char sniffDelimiter(String text) {
 		char[] candidates = { ';', ',', '\t', '|' };
 		int[] counts = new int[candidates.length];
 		boolean quoted = false;
+		int lines = 0;
 		for (int i = 0; i < text.length(); i++) {
 			char c = text.charAt(i);
 			if (c == '"') {
 				quoted = !quoted;
-			} else if (!quoted && (c == '\n' || c == '\r')) {
-				break;
+			} else if (!quoted && c == '\n') {
+				if (++lines >= 30) {
+					break;
+				}
 			} else if (!quoted) {
 				for (int k = 0; k < candidates.length; k++) {
 					if (c == candidates[k]) {

@@ -42,7 +42,7 @@ public class BuildBatchesProcessor implements Processor {
 				if (i > start) {
 					sb.append(',');
 				}
-				sb.append("{\"ref\":").append(GeocodeJob.ref(i));
+				sb.append("{\"ref\":").append(job.ref(i));
 				List<String> row = job.rows.get(i);
 				for (Map.Entry<String, Integer> e : job.mapping.entrySet()) {
 					String v = row.get(e.getValue()).trim();

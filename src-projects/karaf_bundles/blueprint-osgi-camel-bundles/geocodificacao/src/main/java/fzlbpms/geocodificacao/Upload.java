@@ -43,23 +43,44 @@ final class Upload {
 		String attachmentUrl;
 		String fileName;
 		String mode = "compare";
+		/** The columns picked after "Ler colunas"; null when the user did not read them (the route guesses). */
+		ColumnChoice choice;
+		/** Header row typed by the user before "Ler colunas" (0 = detect). */
+		int headerRow;
 	}
+
+	/** Fields offered for each address shape (Table.shape): one free-text column, or the parts. */
+	static final String[] FIELDS_COMPLETO = { "endereco", "municipio", "uf", "cep" };
+	static final String[] FIELDS_PARTES = { "logradouro", "numero", "complemento", "bairro", "municipio", "uf", "cep" };
 
 	/** Parses Orbeon's form data XML: {@code <form><envio><arquivo filename="...">url</arquivo><modo/>...}. */
 	static Submission parse(byte[] xml) {
-		Document doc;
-		try {
-			DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
-			f.setNamespaceAware(true);
-			f.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-			f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-			f.setXIncludeAware(false);
-			f.setExpandEntityReferences(false);
-			DocumentBuilder b = f.newDocumentBuilder();
-			doc = b.parse(new ByteArrayInputStream(xml));
-		} catch (Exception e) {
-			throw new IllegalArgumentException("dados do formulário ilegíveis (XML inválido)");
+		Document doc = document(xml);
+		Submission s = base(doc);
+		if ("true".equals(text(doc, "lido"))) {
+			ColumnChoice c = new ColumnChoice();
+			c.headerRow = s.headerRow;
+			String[] fields = "completo".equals(text(doc, "forma")) ? FIELDS_COMPLETO : FIELDS_PARTES;
+			for (String f : fields) {
+				int idx = ColumnChoice.number(text(doc, f), -1);
+				if (idx >= 0) {
+					c.mapping.put(f, idx);
+				}
+			}
+			if (!ColumnMapper.usable(c.mapping)) {
+				throw new IllegalArgumentException("escolha a coluna do endereço (ou do logradouro, ou do CEP)");
+			}
+			s.choice = c;
 		}
+		return s;
+	}
+
+	/** For "Ler colunas": the file and the header row typed so far; the column picks are not looked at. */
+	static Submission parseForColumns(byte[] xml) {
+		return base(document(xml));
+	}
+
+	private static Submission base(Document doc) {
 		Submission s = new Submission();
 		Element arquivo = first(doc, "arquivo");
 		if (arquivo != null) {
@@ -70,7 +91,28 @@ final class Upload {
 		if (modo != null && "cascade".equals(modo.getTextContent().trim())) {
 			s.mode = "cascade";
 		}
+		s.headerRow = ColumnChoice.number(text(doc, "linha_cabecalho"), 0);
 		return s;
+	}
+
+	private static Document document(byte[] xml) {
+		try {
+			DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+			f.setNamespaceAware(true);
+			f.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+			f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+			f.setXIncludeAware(false);
+			f.setExpandEntityReferences(false);
+			DocumentBuilder b = f.newDocumentBuilder();
+			return b.parse(new ByteArrayInputStream(xml));
+		} catch (Exception e) {
+			throw new IllegalArgumentException("dados do formulário ilegíveis (XML inválido)");
+		}
+	}
+
+	private static String text(Document doc, String localName) {
+		Element e = first(doc, localName);
+		return e == null ? "" : e.getTextContent().trim();
 	}
 
 	private static Element first(Document doc, String localName) {

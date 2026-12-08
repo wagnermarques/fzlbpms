@@ -90,7 +90,7 @@ public class GeocodificacaoTest {
 		assertEquals("r-1", JsonPath.read(b.get(0), "$.run_id"));
 		assertEquals(Integer.valueOf(2), JsonPath.read(b.get(0), "$.rows[0].ref"));
 		assertEquals("Rua Funchal", JsonPath.read(b.get(0), "$.rows[0].logradouro"));
-		assertEquals(Integer.valueOf(3), JsonPath.read(b.get(0), "$.rows[1].ref")); // blank line skipped
+		assertEquals(Integer.valueOf(4), JsonPath.read(b.get(0), "$.rows[1].ref")); // blank line skipped, but counted like Excel does
 		assertFalse(b.get(0).contains("\"local\"")); // unmapped columns are not sent
 		assertEquals(2, BuildBatchesProcessor.batches(job, 1).size());
 	}
@@ -105,7 +105,7 @@ public class GeocodificacaoTest {
 			+ "\"distances_m\":{\"cnefe-brasilapi\":7551},"
 			+ "\"best\":{\"provider\":\"cnefe\",\"lat\":-23.594229,\"lon\":-46.689873,\"precision\":\"numero\",\"score\":1.0,"
 			+ "\"matched_address\":\"RUA FUNCHAL, 418 - ITAIM BIBI, CEP 04551060\",\"confirmado_por\":[],\"divergente\":[]}},"
-			+ "{\"ref\":3,\"normalized\":{\"nome\":\"\",\"cep\":null},\"results\":{\"cnefe\":{\"status\":\"not_found\"}},"
+			+ "{\"ref\":4,\"normalized\":{\"nome\":\"\",\"cep\":null},\"results\":{\"cnefe\":{\"status\":\"not_found\"}},"
 			+ "\"distances_m\":{},\"best\":null}]}";
 
 	@Test

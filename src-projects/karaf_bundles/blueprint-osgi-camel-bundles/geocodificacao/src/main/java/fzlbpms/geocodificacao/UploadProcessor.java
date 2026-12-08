@@ -65,12 +65,19 @@ public class UploadProcessor implements Processor {
 
 		Path inbox = Env.inbox();
 		Files.createDirectories(inbox);
+		if (sub.choice != null) {
+			// before the spreadsheet: the inbox route reads it as soon as the file appears
+			Path side = ColumnChoice.sideFile(inbox.resolve(name));
+			Path sidePart = inbox.resolve("." + name + ".colunas.part");
+			Files.write(sidePart, sub.choice.format().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+			Files.move(sidePart, side, StandardCopyOption.ATOMIC_MOVE);
+		}
 		Path part = inbox.resolve("." + name + ".part"); // hidden and not .csv/.xlsx: the inbox route ignores it
 		Files.write(part, content);
 		Files.move(part, inbox.resolve(name), StandardCopyOption.ATOMIC_MOVE);
 		String jobId = name.substring(0, name.indexOf(Upload.SEP));
-		LOG.info("geocodificacao: upload {} ({} bytes, modo {}) -> inbox/{}", Upload.userName(name), content.length,
-				sub.mode, name);
+		LOG.info("geocodificacao: upload {} ({} bytes, modo {}, colunas {}) -> inbox/{}", Upload.userName(name),
+				content.length, sub.mode, sub.choice == null ? "automáticas" : sub.choice.mapping, name);
 
 		try {
 			attachments.purge(documentId);

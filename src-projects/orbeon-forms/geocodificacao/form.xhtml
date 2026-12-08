@@ -13,7 +13,15 @@
              Standalone form (not a Flowable task): its button "Geocodificar" runs
              save + send(xml) to the geocodificacao Karaf bundle, which takes the
              saved attachment from Orbeon's database, queues it for fzl-gis and
-             deletes the Orbeon copy. Wiring: containers/fzl-orbeon/properties-local.xml.template. -->
+             deletes the Orbeon copy. Wiring: containers/fzl-orbeon/properties-local.xml.template.
+
+             "Ler colunas" (docs/features/geocodificacao-escolha-de-colunas.md): the button runs
+             save + send(xml, replace="instance") to the bundle, which answers with the header
+             row and the columns (Orbeon keeps it in fr-send-submission-response), then
+             dispatch(geocod-colunas-lidas) to this model, which copies the answer into
+             geocod-colunas (dropdown items) and the guesses into the data. The user can then
+             pick one free-text address column or the separate parts. colunas/lido is true only
+             while the file read is still the one attached; otherwise the bundle guesses. -->
         <xh:title>Geocodificar planilha de endereços</xh:title>
         <xf:model id="fr-form-model" xxf:expose-xpath-types="true">
             <xf:instance id="fr-form-instance" xxf:exclude-result-prefixes="#all">
@@ -22,6 +30,20 @@
                         <arquivo filename="" mediatype="" size=""/>
                         <modo>compare</modo>
                     </envio>
+                    <colunas>
+                        <arquivo_lido/>
+                        <lido/>
+                        <linha_cabecalho/>
+                        <forma>completo</forma>
+                        <endereco/>
+                        <logradouro/>
+                        <numero/>
+                        <complemento/>
+                        <bairro/>
+                        <municipio/>
+                        <uf/>
+                        <cep/>
+                    </colunas>
                 </form>
             </xf:instance>
 
@@ -31,7 +53,51 @@
                              constraint="not(xxf:non-blank(string(.))) or matches(lower-case(@filename), '\.(csv|xlsx)$')"/>
                     <xf:bind id="modo-bind" name="modo" ref="modo" required="true()"/>
                 </xf:bind>
+                <xf:bind id="colunas-bind" name="colunas" ref="colunas">
+                    <xf:bind id="lido-bind" ref="lido"
+                             calculate="if (xxf:non-blank(../arquivo_lido) and ../arquivo_lido = ../../envio/arquivo/@filename) then 'true' else ''"/>
+                    <xf:bind id="linha_cabecalho-bind" name="linha_cabecalho" ref="linha_cabecalho" type="xf:integer"
+                             constraint="not(xxf:non-blank(string(.))) or . ge 1"/>
+                    <xf:bind id="forma-bind" name="forma" ref="forma" relevant="../lido = 'true'" required="true()"/>
+                    <xf:bind id="endereco-bind" name="endereco" ref="endereco"
+                             relevant="../lido = 'true' and ../forma = 'completo'" required="true()"/>
+                    <xf:bind id="logradouro-bind" name="logradouro" ref="logradouro"
+                             relevant="../lido = 'true' and ../forma = 'partes'" required="not(xxf:non-blank(../cep))"/>
+                    <xf:bind id="numero-bind" name="numero" ref="numero" relevant="../lido = 'true' and ../forma = 'partes'"/>
+                    <xf:bind id="complemento-bind" name="complemento" ref="complemento" relevant="../lido = 'true' and ../forma = 'partes'"/>
+                    <xf:bind id="bairro-bind" name="bairro" ref="bairro" relevant="../lido = 'true' and ../forma = 'partes'"/>
+                    <xf:bind id="municipio-bind" name="municipio" ref="municipio" relevant="../lido = 'true'"/>
+                    <xf:bind id="uf-bind" name="uf" ref="uf" relevant="../lido = 'true'"/>
+                    <xf:bind id="cep-bind" name="cep" ref="cep" relevant="../lido = 'true'"/>
+                </xf:bind>
             </xf:bind>
+
+            <!-- Last answer of "Ler colunas": the dropdown items. Not form data. -->
+            <xf:instance id="geocod-colunas" xxf:exclude-result-prefixes="#all">
+                <resposta><erro/><colunas/><sugestao/></resposta>
+            </xf:instance>
+
+            <!-- After the ler-colunas process's send(replace="instance"). The answer is
+                 recognised by its root element, so other sends (Geocodificar) are ignored. -->
+            <xf:action ev:event="xforms-submit-done" ev:observer="fr-send-submission"
+                       if="name(xxf:instance('fr-send-submission-response')) = 'resposta'">
+                <xf:insert ref="instance('geocod-colunas')" origin="xxf:instance('fr-send-submission-response')"/>
+                <xf:action if="not(xxf:non-blank(instance('geocod-colunas')/erro)) and exists(instance('geocod-colunas')/colunas/coluna)">
+                    <xf:var name="c" value="instance('fr-form-instance')/colunas"/>
+                    <xf:var name="s" value="instance('geocod-colunas')/sugestao"/>
+                    <xf:setvalue ref="$c/linha_cabecalho" value="instance('geocod-colunas')/linha_cabecalho"/>
+                    <xf:setvalue ref="$c/forma" value="$s/forma"/>
+                    <xf:setvalue ref="$c/endereco" value="string($s/endereco)"/>
+                    <xf:setvalue ref="$c/logradouro" value="string($s/logradouro)"/>
+                    <xf:setvalue ref="$c/numero" value="string($s/numero)"/>
+                    <xf:setvalue ref="$c/complemento" value="string($s/complemento)"/>
+                    <xf:setvalue ref="$c/bairro" value="string($s/bairro)"/>
+                    <xf:setvalue ref="$c/municipio" value="string($s/municipio)"/>
+                    <xf:setvalue ref="$c/uf" value="string($s/uf)"/>
+                    <xf:setvalue ref="$c/cep" value="string($s/cep)"/>
+                    <xf:setvalue ref="$c/arquivo_lido" value="instance('fr-form-instance')/envio/arquivo/@filename"/>
+                </xf:action>
+            </xf:action>
 
             <xf:instance id="fr-form-metadata" xxf:readonly="true" xxf:exclude-result-prefixes="#all">
                 <metadata>
@@ -55,7 +121,7 @@
                         </envio>
                         <arquivo>
                             <label>Arquivo (.csv ou .xlsx, até 20 MB)</label>
-                            <hint>A primeira linha deve ter os nomes das colunas, por exemplo: logradouro (ou endereço), número, bairro, município (ou cidade), UF (ou estado), CEP. Colunas com outros nomes são mantidas no resultado sem alteração.</hint>
+                            <hint>A planilha precisa de uma linha com os nomes das colunas (linhas de título acima dela são puladas). Depois de anexar, clique em "Ler colunas" para escolher as colunas do endereço. Todas as colunas são mantidas no resultado sem alteração.</hint>
                             <alert>Envie um arquivo .csv ou .xlsx</alert>
                         </arquivo>
                         <modo>
@@ -72,6 +138,39 @@
                                 <value>cascade</value>
                             </item>
                         </modo>
+                        <colunas>
+                            <label>Colunas de endereço</label>
+                        </colunas>
+                        <leitura>
+                            <label>Leitura das colunas</label>
+                        </leitura>
+                        <linha_cabecalho>
+                            <label>Linha do cabeçalho</label>
+                            <hint>Número da linha (como no Excel) que tem os nomes das colunas. Em branco: encontrada automaticamente. Se mudar, clique de novo em "Ler colunas".</hint>
+                            <alert>Informe um número de linha a partir de 1</alert>
+                        </linha_cabecalho>
+                        <forma>
+                            <label>Como o endereço está na planilha</label>
+                            <item>
+                                <label>Numa coluna só (endereço completo)</label>
+                                <hint>Ex.: "Rua José Pereira Gurgel 476, Centro, BUJARI - AC"</hint>
+                                <value>completo</value>
+                            </item>
+                            <item>
+                                <label>Em colunas separadas</label>
+                                <hint>Logradouro, número, bairro... cada um na sua coluna</hint>
+                                <value>partes</value>
+                            </item>
+                        </forma>
+                        <endereco><label>Endereço completo</label><alert>Escolha a coluna do endereço</alert></endereco>
+                        <logradouro><label>Logradouro (rua, avenida...)</label><alert>Escolha a coluna do logradouro ou a do CEP</alert></logradouro>
+                        <numero><label>Número</label></numero>
+                        <complemento><label>Complemento</label></complemento>
+                        <bairro><label>Bairro</label></bairro>
+                        <municipio><label>Município</label><hint>Ajuda muito quando o endereço não traz a cidade</hint></municipio>
+                        <uf><label>UF</label></uf>
+                        <cep><label>CEP</label></cep>
+                        <nenhuma>(nenhuma)</nenhuma>
                     </resource>
                 </resources>
             </xf:instance>
@@ -101,6 +200,186 @@
                                         <xf:label ref="label"/>
                                         <xf:value ref="value"/>
                                         <xf:hint ref="hint"/>
+                                    </xf:itemset>
+                                </xf:select1>
+                            </xh:td>
+                        </xh:tr>
+                    </fr:grid>
+                </fr:section>
+                <fr:section id="colunas-section" bind="colunas-bind">
+                    <xf:label ref="$form-resources/colunas/label"/>
+                    <fr:grid id="colunas-grid">
+                        <xh:tr>
+                            <xh:td>
+                                <xf:output id="leitura-control"
+                                           value="let $r := instance('geocod-colunas')
+                                                  return
+                                                      if (xxf:non-blank($r/erro)) then
+                                                          concat('Não foi possível ler as colunas: ', $r/erro)
+                                                      else if (instance('fr-form-instance')/colunas/lido = 'true') then
+                                                          concat('Cabeçalho na linha ', $r/linha_cabecalho, ', ', $r/linhas_dados,
+                                                                 ' linhas de dados. Confira as colunas abaixo.')
+                                                      else if (xxf:non-blank(instance('fr-form-instance')/colunas/arquivo_lido)) then
+                                                          'O arquivo mudou: clique de novo em &quot;Ler colunas&quot;.'
+                                                      else
+                                                          'Anexe a planilha e clique em &quot;Ler colunas&quot; para escolher a coluna do endereço (ou as partes: logradouro, número, bairro...). Sem isso, as colunas são reconhecidas pelo nome.'">
+                                    <xf:label ref="$form-resources/leitura/label"/>
+                                </xf:output>
+                            </xh:td>
+                        </xh:tr>
+                        <xh:tr>
+                            <xh:td>
+                                <xf:input id="linha_cabecalho-control" bind="linha_cabecalho-bind">
+                                    <xf:label ref="$form-resources/linha_cabecalho/label"/>
+                                    <xf:hint ref="$form-resources/linha_cabecalho/hint"/>
+                                    <xf:alert ref="$form-resources/linha_cabecalho/alert"/>
+                                </xf:input>
+                            </xh:td>
+                        </xh:tr>
+                        <xh:tr>
+                            <xh:td>
+                                <xf:select1 id="forma-control" appearance="full" bind="forma-bind">
+                                    <xf:label ref="$form-resources/forma/label"/>
+                                    <xf:itemset ref="$form-resources/forma/item">
+                                        <xf:label ref="label"/>
+                                        <xf:value ref="value"/>
+                                        <xf:hint ref="hint"/>
+                                    </xf:itemset>
+                                </xf:select1>
+                            </xh:td>
+                        </xh:tr>
+                        <xh:tr>
+                            <xh:td>
+                                <xf:select1 id="endereco-control" appearance="minimal" bind="endereco-bind">
+                                    <xf:label ref="$form-resources/endereco/label"/>
+                                    <xf:hint ref="$form-resources/endereco/hint"/>
+                                    <xf:alert ref="$form-resources/endereco/alert"/>
+                                    <xf:item>
+                                        <xf:label ref="$form-resources/nenhuma"/>
+                                        <xf:value/>
+                                    </xf:item>
+                                    <xf:itemset ref="instance('geocod-colunas')/colunas/coluna">
+                                        <xf:label ref="rotulo"/>
+                                        <xf:value ref="valor"/>
+                                    </xf:itemset>
+                                </xf:select1>
+                            </xh:td>
+                        </xh:tr>
+                        <xh:tr>
+                            <xh:td>
+                                <xf:select1 id="logradouro-control" appearance="minimal" bind="logradouro-bind">
+                                    <xf:label ref="$form-resources/logradouro/label"/>
+                                    <xf:hint ref="$form-resources/logradouro/hint"/>
+                                    <xf:alert ref="$form-resources/logradouro/alert"/>
+                                    <xf:item>
+                                        <xf:label ref="$form-resources/nenhuma"/>
+                                        <xf:value/>
+                                    </xf:item>
+                                    <xf:itemset ref="instance('geocod-colunas')/colunas/coluna">
+                                        <xf:label ref="rotulo"/>
+                                        <xf:value ref="valor"/>
+                                    </xf:itemset>
+                                </xf:select1>
+                            </xh:td>
+                        </xh:tr>
+                        <xh:tr>
+                            <xh:td>
+                                <xf:select1 id="numero-control" appearance="minimal" bind="numero-bind">
+                                    <xf:label ref="$form-resources/numero/label"/>
+                                    <xf:hint ref="$form-resources/numero/hint"/>
+                                    <xf:alert ref="$form-resources/numero/alert"/>
+                                    <xf:item>
+                                        <xf:label ref="$form-resources/nenhuma"/>
+                                        <xf:value/>
+                                    </xf:item>
+                                    <xf:itemset ref="instance('geocod-colunas')/colunas/coluna">
+                                        <xf:label ref="rotulo"/>
+                                        <xf:value ref="valor"/>
+                                    </xf:itemset>
+                                </xf:select1>
+                            </xh:td>
+                        </xh:tr>
+                        <xh:tr>
+                            <xh:td>
+                                <xf:select1 id="complemento-control" appearance="minimal" bind="complemento-bind">
+                                    <xf:label ref="$form-resources/complemento/label"/>
+                                    <xf:hint ref="$form-resources/complemento/hint"/>
+                                    <xf:alert ref="$form-resources/complemento/alert"/>
+                                    <xf:item>
+                                        <xf:label ref="$form-resources/nenhuma"/>
+                                        <xf:value/>
+                                    </xf:item>
+                                    <xf:itemset ref="instance('geocod-colunas')/colunas/coluna">
+                                        <xf:label ref="rotulo"/>
+                                        <xf:value ref="valor"/>
+                                    </xf:itemset>
+                                </xf:select1>
+                            </xh:td>
+                        </xh:tr>
+                        <xh:tr>
+                            <xh:td>
+                                <xf:select1 id="bairro-control" appearance="minimal" bind="bairro-bind">
+                                    <xf:label ref="$form-resources/bairro/label"/>
+                                    <xf:hint ref="$form-resources/bairro/hint"/>
+                                    <xf:alert ref="$form-resources/bairro/alert"/>
+                                    <xf:item>
+                                        <xf:label ref="$form-resources/nenhuma"/>
+                                        <xf:value/>
+                                    </xf:item>
+                                    <xf:itemset ref="instance('geocod-colunas')/colunas/coluna">
+                                        <xf:label ref="rotulo"/>
+                                        <xf:value ref="valor"/>
+                                    </xf:itemset>
+                                </xf:select1>
+                            </xh:td>
+                        </xh:tr>
+                        <xh:tr>
+                            <xh:td>
+                                <xf:select1 id="municipio-control" appearance="minimal" bind="municipio-bind">
+                                    <xf:label ref="$form-resources/municipio/label"/>
+                                    <xf:hint ref="$form-resources/municipio/hint"/>
+                                    <xf:alert ref="$form-resources/municipio/alert"/>
+                                    <xf:item>
+                                        <xf:label ref="$form-resources/nenhuma"/>
+                                        <xf:value/>
+                                    </xf:item>
+                                    <xf:itemset ref="instance('geocod-colunas')/colunas/coluna">
+                                        <xf:label ref="rotulo"/>
+                                        <xf:value ref="valor"/>
+                                    </xf:itemset>
+                                </xf:select1>
+                            </xh:td>
+                        </xh:tr>
+                        <xh:tr>
+                            <xh:td>
+                                <xf:select1 id="uf-control" appearance="minimal" bind="uf-bind">
+                                    <xf:label ref="$form-resources/uf/label"/>
+                                    <xf:hint ref="$form-resources/uf/hint"/>
+                                    <xf:alert ref="$form-resources/uf/alert"/>
+                                    <xf:item>
+                                        <xf:label ref="$form-resources/nenhuma"/>
+                                        <xf:value/>
+                                    </xf:item>
+                                    <xf:itemset ref="instance('geocod-colunas')/colunas/coluna">
+                                        <xf:label ref="rotulo"/>
+                                        <xf:value ref="valor"/>
+                                    </xf:itemset>
+                                </xf:select1>
+                            </xh:td>
+                        </xh:tr>
+                        <xh:tr>
+                            <xh:td>
+                                <xf:select1 id="cep-control" appearance="minimal" bind="cep-bind">
+                                    <xf:label ref="$form-resources/cep/label"/>
+                                    <xf:hint ref="$form-resources/cep/hint"/>
+                                    <xf:alert ref="$form-resources/cep/alert"/>
+                                    <xf:item>
+                                        <xf:label ref="$form-resources/nenhuma"/>
+                                        <xf:value/>
+                                    </xf:item>
+                                    <xf:itemset ref="instance('geocod-colunas')/colunas/coluna">
+                                        <xf:label ref="rotulo"/>
+                                        <xf:value ref="valor"/>
                                     </xf:itemset>
                                 </xf:select1>
                             </xh:td>

@@ -20,24 +20,28 @@ public class GeocodeJob {
 	final char delimiter;
 	final List<String> header;
 	final List<List<String>> rows; // data rows, padded to the header width
+	final List<Integer> refs; // spreadsheet row number of each data row
+	final int headerRow; // spreadsheet row number of the header
 	final Map<String, Integer> mapping;
 	String runId;
 	/** spreadsheet row number (header = 1) -> fzl-gis row answer */
 	final Map<Integer, Map<String, Object>> results = Collections.synchronizedMap(new LinkedHashMap<>());
 
 	GeocodeJob(String fileName, String mode, char delimiter, List<String> header, List<List<String>> rows,
-			Map<String, Integer> mapping) {
+			List<Integer> refs, Map<String, Integer> mapping, int headerRow) {
 		this.fileName = fileName;
 		this.mode = mode;
 		this.delimiter = delimiter;
 		this.header = header;
 		this.rows = rows;
+		this.refs = refs;
+		this.headerRow = headerRow;
 		this.mapping = mapping;
 	}
 
-	/** Row number as Excel shows it: the header is row 1, the first data row is 2. */
-	static int ref(int dataIndex) {
-		return dataIndex + 2;
+	/** Row number as Excel shows it (title lines above the header and blank lines count). */
+	int ref(int dataIndex) {
+		return refs.get(dataIndex);
 	}
 
 	public String getFileName() {
@@ -65,10 +69,14 @@ public class GeocodeJob {
 		return fileName.replaceAll("(?i)\\.(csv|xlsx)$", "");
 	}
 
+	public int getHeaderRow() {
+		return headerRow;
+	}
+
 	public List<String> mappedColumns() {
 		List<String> out = new ArrayList<>();
 		for (Map.Entry<String, Integer> e : mapping.entrySet()) {
-			out.add(header.get(e.getValue()) + " -> " + e.getKey());
+			out.add(Table.label(header, e.getValue()) + " -> " + e.getKey());
 		}
 		return out;
 	}

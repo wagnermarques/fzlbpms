@@ -43,6 +43,17 @@ The attachment is read from =orbeon_form_data_attach= (app/form fixed to
 =FZL_ORBEON_DB_NAME=. The PostgreSQL driver is embedded in the bundle.
 Why delete: the addresses may be personal data; the inbox copy is enough.
 
+*Ler colunas* (=docs/features/geocodificacao-escolha-de-colunas.md=): a
+second button runs =save then send(content="xml", replace="instance")= to
+=POST /geocodificacao/colunas?documento=<docId>= (same secret, not in nginx).
+The bundle answers XML with the header row it found, the columns
+(=G: Endereço (ex.: ...)=) and its guesses; the form fills its dropdowns and
+the user picks one full-address column or the parts (logradouro, número,
+complemento, bairro) plus município/UF/CEP. On *Geocodificar* the choice is
+written next to the queued file as =inbox/.<jobId>__<name>.colunas=
+(properties: =linha_cabecalho=, =endereco=6=, ...), read and deleted by the
+inbox route; it wins over the guess by name.
+
 The job state is read from the file names only: =outbox/<jobId>__*.geocoded.resumo.json=
 → done, =*.erro.txt= → failed, =inbox/<jobId>__*= → waiting/running.
 
@@ -50,7 +61,10 @@ The job state is read from the file names only: =outbox/<jobId>__*.geocoded.resu
 
 - CSV with any delimiter (=;= =,= TAB =|=), UTF-8 (with or without BOM) or
   Windows-1252; or XLSX (first sheet, converted by =fzl-gis=).
-- First row is the header. Columns are recognised by name, ignoring accents
+- The header is the first row in the first 50 with a recognised address
+  column (or else the first row about as full as the fullest one), so title
+  lines above it are skipped; the form's choice, when present, overrides it.
+  Without a choice from the form, columns are recognised by name, ignoring accents
   and case: =endereco= (free text), =logradouro=/=rua=, =numero=/=nº=,
   =complemento=, =bairro=, =municipio=/=cidade=, =uf=/=estado=, =cep=.
   Other columns are kept untouched in the output and not sent to =fzl-gis=.
@@ -62,7 +76,7 @@ The job state is read from the file names only: =outbox/<jobId>__*.geocoded.resu
 
 * Output columns (appended)
 
-=gis_linha= (row number as Excel shows it), =gis_status= (=ok=,
+=gis_linha= (row number as Excel shows it; title and blank lines count), =gis_status= (=ok=,
 =nao_encontrado=, =endereco_insuficiente=, =erro_servico= = retry later),
 =gis_lat=, =gis_lon=, =gis_fonte=, =gis_precisao=, =gis_score=,
 =gis_endereco_encontrado=, =gis_confirmado_por=, =gis_divergente=; then

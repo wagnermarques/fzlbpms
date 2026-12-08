@@ -209,7 +209,32 @@
     <property
         as="xs:string"
         name="oxf.fr.detail.buttons.fzlbpms.geocodificacao"
-        value="home geocodificar"/>
+        value="home ler-colunas geocodificar"/>
+
+    <!-- "Ler colunas" (docs/features/geocodificacao-escolha-de-colunas.md):
+         save puts the attachment in Orbeon's DB, the bundle reads its header
+         and answers XML, kept by Orbeon in fr-send-submission-response
+         (replace="instance": the form stays on screen); the form listens
+         for xforms-submit-done on fr-send-submission and copies the columns
+         into its dropdowns. (dispatch(targetid="fr-form-model") does not
+         reach the form's own handlers in 2025.1: tested.) No require-valid: the
+         column fields are what the user is about to fill in. -->
+    <property
+        as="xs:string"
+        name="oxf.fr.detail.process.ler-colunas.fzlbpms.geocodificacao">
+        save
+        then send(
+            uri = "http://fzl-karaf-camel-integration:9099/geocodificacao/colunas?documento={fr:document-id()}",
+            content = "xml",
+            headers = "X-Orbeon-Shared-Secret: ${ORBEON_BRIDGE_SECRET}",
+            replace = "instance"
+        )
+    </property>
+
+    <property
+        as="xs:string"
+        name="oxf.fr.resource.fzlbpms.geocodificacao.pt.detail.buttons.ler-colunas"
+        value="Ler colunas"/>
 
     <property
         as="xs:string"

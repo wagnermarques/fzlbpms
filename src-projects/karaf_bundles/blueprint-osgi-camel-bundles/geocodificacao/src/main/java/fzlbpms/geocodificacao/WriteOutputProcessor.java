@@ -61,7 +61,7 @@ public class WriteOutputProcessor implements Processor {
 		out.add(head);
 		for (int i = 0; i < job.rows.size(); i++) {
 			List<String> row = new ArrayList<>(job.rows.get(i));
-			row.addAll(values(GeocodeJob.ref(i), job.results.get(GeocodeJob.ref(i)), job.runId));
+			row.addAll(values(job.ref(i), job.results.get(job.ref(i)), job.runId));
 			out.add(row);
 		}
 		return Csv.format(out, job.delimiter);

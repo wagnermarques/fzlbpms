@@ -6,6 +6,9 @@
   side: loading a state, the upload form, turning sources on or off, the
   comparison view and summary functions, and the data policy. Design and
   test log: [[file:../docs/features/gis-geocoding.md][docs/features/gis-geocoding.md]].
+- [[file:geocodificacao/tutorial.org][Tutorial — Geocodificar uma planilha de endereços]] — passo a
+  passo para enviar um CSV/XLSX pelo formulário Orbeon ou pela linha de
+  comando e ler as colunas de latitude/longitude do resultado.
 
 - [[file:bpmns/index.org][Business processes (BPMN)]] — command-line tutorial: create a process
   project from the Maven archetype, edit the BPMN, archive it in Nexus and

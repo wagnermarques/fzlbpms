@@ -1,0 +1,258 @@
+#+TITLE: Tutorial — Geocodificar uma planilha de endereços (CSV/XLSX)
+#+LANGUAGE: pt-BR
+#+OPTIONS: toc:2
+
+* O que este tutorial ensina
+
+Você envia uma planilha (=.csv= ou =.xlsx=) com endereços e recebe de volta a
+mesma planilha com *latitude e longitude* de cada linha. Cada endereço é
+consultado em três fontes gratuitas, e o sistema sugere a melhor resposta:
+
+| Fonte               | O que é                                         | Precisão típica           |
+|---------------------+-------------------------------------------------+---------------------------|
+| CNEFE / IBGE (2022) | Cadastro de endereços do Censo, carregado local | número do prédio ou rua   |
+| BrasilAPI CEP v2    | API pública de CEP                              | CEP (às vezes sem coords) |
+| Nominatim (OSM)     | Geocodificador do OpenStreetMap (1 req/s)       | número, rua ou bairro     |
+
+Há dois caminhos para enviar o arquivo:
+
+1. [[*Caminho 1 — Pelo navegador (formulário Orbeon)][Pelo navegador]], no formulário Orbeon (usuário final).
+2. [[*Caminho 2 — Pela linha de comando][Pela linha de comando]], com =bin/gis-geocode-file.sh= (administrador).
+
+#+begin_quote
+*Política de dados*: só geocodifique dados abertos. Os endereços são enviados à
+BrasilAPI e ao OpenStreetMap. A cópia enviada pelo formulário é apagada do
+Orbeon logo depois de entrar na fila.
+#+end_quote
+
+* Pré-requisitos
+
+- A stack rodando com os containers =fzl-postgresql=, =fzl-gis=, =fzl-orbeon=,
+  =fzl-nginx=, =fzl-keycloak= e =fzl-karaf-camel-integration=:
+
+  #+begin_src bash
+  ./bin/run-stack.sh fzlbpms.local gis     # fzl-postgresql + fzl-gis
+  docker ps --format '{{.Names}}' | grep -E 'fzl-(gis|orbeon|karaf|nginx)'
+  #+end_src
+
+- O CNEFE do estado carregado (hoje: SP). Confira com:
+
+  #+begin_src bash
+  ./bin/gis-cnefe-load.sh status
+  #+end_src
+
+  Sem o CNEFE, só BrasilAPI e Nominatim respondem.
+
+- Um usuário no Keycloak, para o caminho pelo navegador.
+
+* Passo 1 — Preparar a planilha
+
+** Regras
+
+- *A primeira linha é o cabeçalho* (nomes das colunas).
+- CSV com qualquer separador (=;= =,= TAB =|=), em UTF-8 (com ou sem BOM) ou
+  Windows-1252. No XLSX, só a *primeira aba* é lida.
+- Tamanho máximo pelo formulário: *20 MB*.
+- É obrigatório ter *pelo menos* uma coluna de rua (=logradouro= ou =endereco=)
+  *ou* uma coluna de =cep=. Sem isso o arquivo é recusado com um relatório de
+  erro.
+
+** Nomes de coluna reconhecidos
+
+Os nomes são comparados sem acentos, sem maiúsculas e sem pontuação
+(="Número"= = =numero= = =NUMERO=). Qualquer uma das variantes abaixo funciona:
+
+| Campo         | Nomes aceitos no cabeçalho                                       |
+|---------------+------------------------------------------------------------------|
+| =endereco=    | endereco, endereco_completo, address, full_address (texto livre) |
+| =logradouro=  | logradouro, rua, rua_avenida, via, street, nome_logradouro       |
+| =numero=      | numero, num, n, nº, no, nro, number, numero_logradouro           |
+| =complemento= | complemento, compl                                               |
+| =bairro=      | bairro, distrito, neighborhood                                   |
+| =municipio=   | municipio, cidade, city, localidade, nome_municipio              |
+| =uf=          | uf, estado, sigla_uf, state                                      |
+| =cep=         | cep, codigo_postal, postal_code, zip, zip_code                   |
+
+Colunas com outros nomes (=id=, =nome=, =observacao=…) *não são enviadas* para
+geocodificação, mas voltam intactas no resultado. Use-as para identificar suas
+linhas.
+
+#+begin_quote
+Prefira colunas separadas (=logradouro=, =numero=, =municipio=, =uf=, =cep=) a
+uma única coluna =endereco= em texto livre: o CNEFE e o Nominatim acertam o
+número do prédio com muito mais frequência.
+#+end_quote
+
+** Exemplo
+
+Há um arquivo pronto em =containers/fzl-gis/samples/enderecos-sp-exemplo.csv=:
+
+#+begin_example
+id;local;logradouro;numero;complemento;bairro;municipio;uf;cep
+1;Edifício comercial (Vila Olímpia);Rua Funchal;418;;Vila Olímpia;São Paulo;SP;04551-060
+2;MASP;Av. Paulista;1578;;Bela Vista;São Paulo;SP;
+4;Rua Augusta;Rua Augusta;2690;;Jardins;São Paulo;SP;
+#+end_example
+
+Para criar o seu, salve a planilha no LibreOffice/Excel como "CSV (separado por
+ponto e vírgula)" ou simplesmente como =.xlsx=.
+
+* Passo 2 — Escolher o modo
+
+| Modo                      | Como funciona                                                                 | Tempo aproximado       |
+|---------------------------+-------------------------------------------------------------------------------+------------------------|
+| *Comparar as três fontes* | Cada linha consulta CNEFE, BrasilAPI e Nominatim; guarda tudo para comparação | 1 a 2 s por linha nova |
+| *Cascata (mais rápido)*   | Para na primeira fonte que acha a rua ou o número                             | bem menor              |
+
+O Nominatim aceita no máximo 1 consulta por segundo, por isso o modo comparar
+leva cerca de *1 hora para cada 3.600 endereços novos*. Endereços já
+consultados ficam em cache: reenviar o mesmo arquivo é quase instantâneo.
+
+* Caminho 1 — Pelo navegador (formulário Orbeon)
+
+1. Abra o formulário:
+
+   https://fzlbpms.local/orbeon/fr/fzlbpms/geocodificacao/new
+
+   (troque =fzlbpms.local= pelo domínio da sua instalação). Se pedir, entre com
+   seu usuário do Keycloak.
+
+2. Em *Arquivo (.csv ou .xlsx, até 20 MB)*, clique e escolha a planilha.
+   Espere a barra de envio terminar.
+
+3. Em *Modo*, escolha *Comparar as três fontes* ou *Cascata (mais rápido)*.
+
+4. Clique em *Geocodificar*.
+
+5. Aparece a página *Arquivo recebido* com um link do tipo:
+
+   #+begin_example
+   https://fzlbpms.local/geocodificacao/jobs/3f2a9c1e-....-....
+   #+end_example
+
+   *Guarde esse link*: é por ele que você acompanha o andamento e baixa o
+   resultado. Pode fechar o navegador e voltar depois.
+
+6. A página do job se atualiza sozinha a cada 15 s. Estados possíveis:
+
+   | Estado                     | Significado                                        |
+   |----------------------------+----------------------------------------------------|
+   | *Geocodificando…*          | O arquivo está na fila ou sendo processado         |
+   | *Geocodificação concluída* | Botões *Baixar resultado* e *Resumo (JSON)*        |
+   | *Falha na geocodificação*  | Mostra o motivo (ex.: faltou coluna de rua ou CEP) |
+
+7. Clique em *Baixar resultado*. O arquivo vem no mesmo formato enviado
+   (=.csv= ou =.xlsx=), com o nome =<seu-arquivo>.geocoded.<ext>=.
+
+Se aparecer *Arquivo não aceito* logo após o envio (arquivo vazio, maior que
+20 MB, anexo não encontrado), volte ao formulário e envie de novo.
+
+* Caminho 2 — Pela linha de comando
+
+Útil para administradores e para arquivos grandes. O script copia o arquivo para
+a caixa de entrada do Karaf, espera o resultado e o traz de volta:
+
+#+begin_src bash
+# modo comparar (padrão)
+./bin/gis-geocode-file.sh ~/planilhas/enderecos.csv
+
+# modo cascata: basta o nome terminar em .cascade.csv ou .cascade.xlsx
+cp enderecos.xlsx enderecos.cascade.xlsx
+./bin/gis-geocode-file.sh enderecos.cascade.xlsx
+
+# escolher a pasta de saída e aumentar a espera (padrão 3600 s)
+GEOCOD_WAIT_S=7200 ./bin/gis-geocode-file.sh enderecos.csv /tmp/saida
+#+end_src
+
+Saída esperada:
+
+#+begin_example
+sent enderecos.csv to fzl-karaf-camel-integration:/opt/karaf/input_data/geocodificacao/inbox; waiting (up to 3600s)...
+wrote ./enderecos.geocoded.csv
+wrote ./enderecos.geocoded.resumo.json
+done in 25s
+#+end_example
+
+Em caso de erro, o script mostra e grava =<nome>.erro.txt= e termina com código 1.
+
+* Passo 3 — Ler o resultado
+
+O arquivo de saída tem *todas as colunas originais* e, à direita, as colunas
+novas abaixo. O CSV sai em UTF-8 com BOM (abre direto no Excel) e com o mesmo
+separador da entrada; no XLSX as coordenadas são números.
+
+** A melhor resposta (use estas)
+
+| Coluna                    | Conteúdo                                                                          |
+|---------------------------+-----------------------------------------------------------------------------------|
+| =gis_linha=               | número da linha como o Excel mostra (o cabeçalho é a linha 1)                     |
+| =gis_status=              | =ok=, =nao_encontrado=, =endereco_insuficiente= ou =erro_servico=                 |
+| =gis_lat=, =gis_lon=      | latitude e longitude sugeridas                                                    |
+| =gis_fonte=               | fonte escolhida: =cnefe=, =brasilapi= ou =nominatim=                              |
+| =gis_precisao=            | =numero= (prédio), =logradouro= (rua), =cep=, =bairro=, =localidade=, =municipio= |
+| =gis_score=               | confiança da resposta (maior é melhor)                                            |
+| =gis_endereco_encontrado= | o endereço como a fonte o reconheceu: confira se bate com o seu                   |
+| =gis_confirmado_por=      | outras fontes que deram um ponto próximo                                          |
+| =gis_divergente=          | fontes que deram um ponto longe: vale conferir essa linha                         |
+
+** Detalhes por fonte e distâncias
+
+- =cnefe_*=, =brasilapi_*=, =nominatim_*=: =status=, =lat=, =lon=, =precisao=,
+  =score= e =endereco= de cada fonte. No modo cascata, as fontes não
+  consultadas aparecem como =nao_consultado=.
+- =dist_cnefe_nominatim_m=, =dist_cnefe_brasilapi_m=,
+  =dist_brasilapi_nominatim_m=: distância em metros entre as respostas.
+  Distâncias grandes indicam que pelo menos uma fonte errou.
+- =gis_run_id=: identificador da execução no =fzl-gis= (para as consultas de
+  comparação, abaixo).
+
+** O que fazer com cada =gis_status=
+
+| =gis_status=            | O que fazer                                                             |
+|-------------------------+-------------------------------------------------------------------------|
+| =ok=                    | Pronto. Veja =gis_precisao= para saber se é o prédio ou só a rua/CEP    |
+| =nao_encontrado=        | Corrija a grafia da rua, o município ou o CEP e reenvie só essas linhas |
+| =endereco_insuficiente= | A linha não tem rua nem CEP: complete os dados                          |
+| =erro_servico=          | Uma fonte estava fora do ar: reenvie mais tarde (o cache poupa o resto) |
+
+** O resumo (=.geocoded.resumo.json=)
+
+O resumo da execução no =fzl-gis=: contagens por fonte, por status e por
+precisão. Útil para conferir rapidamente o resultado de um arquivo
+grande sem abrir a planilha.
+
+* Passo 4 (opcional) — Comparar as fontes
+
+Com o =gis_run_id= do resultado, veja o desempenho de cada fonte:
+
+#+begin_src bash
+# pela API (dentro da rede da stack ou pela porta local 8895)
+curl -s "http://127.0.0.1:8895/gis/api/comparison?run_id=<gis_run_id>" | jq .
+#+end_src
+
+No banco =fzlgis= há a view =v_geocode_comparison= (uma linha por endereço, as
+três fontes lado a lado) e as funções =gis_provider_summary(run_id)= e
+=gis_pair_summary(run_id)=. Exemplos em
+[[file:../../containers/fzl-gis/README.org][containers/fzl-gis/README.org]].
+
+* Problemas comuns
+
+| Sintoma                                               | Causa provável / solução                                                               |
+|-------------------------------------------------------+----------------------------------------------------------------------------------------|
+| Falha: "nenhuma coluna de endereço reconhecida…"      | Renomeie o cabeçalho para um dos nomes da tabela do Passo 1                            |
+| Acentos estranhos no resultado                        | Salve o CSV em UTF-8; Windows-1252 também é aceito, outras codificações não            |
+| Quase tudo com =gis_fonte= = =nominatim= em SP        | O CNEFE não está carregado: =./bin/gis-cnefe-load.sh status=                           |
+| =brasilapi_status= = =unavailable= / =no_coordinates= | Normal hoje: a BrasilAPI depende do OpenCEP, que está instável                         |
+| Job em "Geocodificando…" por muito tempo              | Arquivo grande no modo comparar (1–2 s/linha). Acompanhe com =./bin/tail-karaf-log.sh= |
+| Muitas linhas =erro_servico=                          | O =fzl-gis= ou uma API externa caiu; reenvie o arquivo mais tarde                      |
+| Formulário não abre ou dá erro                        | Confira se =fzl-orbeon=, =fzl-nginx= e =fzl-keycloak= estão rodando                    |
+| Upload trava e o console mostra =POST /orbeon/xforms-server/upload 500= | nginx antigo: a checagem de login (=/oauth2/auth=) recusava arquivos > 1 MB. Corrigido em =app-server.conf=; reconstrua o =fzl-nginx= |
+
+* Referências
+
+- Rota Camel e formato dos arquivos:
+  [[file:../../src-projects/karaf_bundles/blueprint-osgi-camel-bundles/geocodificacao/README.org][geocodificacao/README.org]]
+- Serviço =fzl-gis=, carga do CNEFE e comparação:
+  [[file:../../containers/fzl-gis/README.org][containers/fzl-gis/README.org]]
+- Projeto e decisões: [[file:../../docs/features/gis-geocoding.md][docs/features/gis-geocoding.md]]
+- Formulário: =src-projects/orbeon-forms/geocodificacao/form.xhtml=

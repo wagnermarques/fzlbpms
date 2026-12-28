@@ -1,0 +1,27 @@
+{
+  "name": "@fzl/webcomponents-es6",
+  "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "main": "./dist/fzl-es6.js",
+  "module": "./dist/fzl-es6.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/fzl-es6.js",
+      "types": "./dist/index.d.ts"
+    },
+    "./custom-elements.json": "./custom-elements.json"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "analyze": "cem analyze",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fzl/core": "*",
+    "@fzl/design-tokens": "*"
+  },
+  "customElements": "custom-elements.json"
+}

@@ -1,0 +1,668 @@
+#+TITLE: Funcionalidades do AppShell (fzl-fund-appshell--lit)
+#+AUTHOR: FzlSoft
+#+DATE: [2026-09-21 seg]
+#+STARTUP: overview
+#+OPTIONS: toc:2 num:2
+
+* Introdução e Visão Geral
+
+O =fzl-fund-appshell--lit= é um *appshell de referência* e biblioteca base
+reutilizável, construído com *Lit* (Web Components nativos) e *Material Design 3*
+(=@material/web=). Ele foi projetado para servir como fundação estrutural para
+aplicações Web e PWAs instaláveis da FzlSoft e da família =fzlbpms-funds=.
+
+** Filosofia de Arquitetura
+
+1. *Componentes Web Nativos (Lit)*: Sem dependência de frameworks pesados ou
+   proprietários. Interoperável com qualquer host page ou biblioteca.
+2. *Local-First e Offline-First*: A aplicação funciona perfeitamente sem rede e
+   sem backend obrigatório. Dados essenciais de interface e sessão residem no
+   =localStorage=.
+3. *Consumo como Submódulo Git ou Pacote*: O appshell é desenhado para ser
+   incorporado sem alterações no seu código-fonte; todas as customizações
+   ocorrem por configuração declarativa, slots e provedores.
+4. *Isolamento Multi-App*: Evita colisão de dados no =localStorage= e cookies de
+   analytics para diferentes aplicações hospedadas na mesma origem (ex.:
+   =usuario.github.io/<repo>=).
+5. *Privacidade por Padrão (LGPD / GDPR)*: Integração com Google Consent Mode v2
+   e bloqueio total de telemetria sem consentimento prévio do usuário.
+
+---
+
+* Casca de Aplicação e Layout (=<app-shell>=)
+
+O componente =<app-shell>= gerencia a estrutura visual completa e o ciclo de
+vida da aplicação.
+
+#+begin_src text
++------------------------------------------------------------------+
+|  <app-header>                                                    |
+|  [Menu] Título do App               [headerActions slot] [Conta] |
++------------------------------------------------------------------+
+|  [md-navigation-drawer-modal]  |  <main>                         |
+|  - Seções customizadas do app  |                                 |
+|  - Seção Conta (opcional)      |  (View ativa renderizada        |
+|  - Seção Config (opcional)     |   conforme a rota do router)    |
+|                                |                                 |
++------------------------------------------------------------------+
+|  <consent-banner> (exibido apenas se pendente consentimento)     |
++------------------------------------------------------------------+
+|  <app-footer>                                                    |
+|  [Status Conexão] [Relógio]    |  [footerItems slot]  [Versão]   |
++------------------------------------------------------------------+
+#+end_src
+
+** Cabeçalho (=<app-header>=)
+- *Botão de Menu Hamburger*: Dispara evento =menu-toggle= para abertura do drawer lateral.
+- *Título da Aplicação*: Configurável via propriedade =title=, com clique rápido que redireciona para a tela inicial (=#/=).
+- *Slot para Ações Rápidas*: Permite a injeção de botões, barras de busca ou widgets adicionais via =headerActions()=.
+- *Status do Usuário (=<user-status>=)*: Exibe botão "Entrar" (para visitantes) ou o avatar do usuário logado com menu dropdown e sino de notificações.
+
+** Drawer de Navegação Lateral (=md-navigation-drawer-modal=)
+- *Painel Modal Padronizado*: Scrim opaco e estilização alinhada com as cores de superfície do tema ativo.
+- *Acordeões Colapsáveis (=<nav-accordion>=)*: Agrupamento em seções expansíveis/colapsáveis, com título em negrito; toda vez que o drawer abre, todos aparecem fechados.
+- *Tipos de Seção*:
+  - /Lista de Itens/ (=items=): Links com ícone, rótulo, URL de destino e função condicional de visibilidade (=visible(user)=).
+  - /Conteúdo Livre/ (=render=): Permite renderizar árvores hierárquicas personalizadas de domínio.
+- *Seções Estruturais do Shell*:
+  - /Conta/: Acesso rápido à gestão de perfil, alteração de senha e encerramento de sessão.
+  - /Configurações/: Acesso aos serviços REST e painel de privacidade.
+  - /Compartilhar este app/: Painel sanfonado para divulgação nas redes sociais mais populares no Brasil (WhatsApp, Telegram, Facebook, X, LinkedIn e Copiar link).
+  - Podem ser ativadas/desativadas individualmente via =drawer.shellSections: { conta, config, compartilhar }=.
+
+** Rodapé (=<app-footer>=)
+- *Indicador de Conexão (=<connection-status>=)*: Monitora o estado de conectividade (Online/Offline) e o tipo de rede usando a Network Information API.
+- *Relógio em Tempo Real (=<app-clock>=)*: Mostra dia da semana, data e hora com atualização a cada segundo.
+- *Versão do Aplicativo (=<app-version>=)*: Exibe a versão definida no =package.json= via constante =__APP_VERSION__=.
+- *Slot para Itens Customizados*: Permite inclusão de informações de copyright, links de termos ou indicadores de status via =footerItems()=.
+
+** Atualizações de Versão PWA (Toast)
+- Alerta flutuante não intrusivo ("Uma nova versão está disponível") com botão "Atualizar".
+- O usuário decide quando recarregar, evitando perda de estado ou troca de código em pleno uso.
+- Verificação periódica e recarga automática da checagem em eventos de =visibilitychange=.
+
+---
+
+* Sistema de Roteamento SPA (Hash Router)
+
+O arquivo =src/router.js= provê um roteador leve baseado em hash (=location.hash=), ideal para hospedagem puramente estática (como GitHub Pages) sem necessidade de reescrita de URL no servidor web.
+
+** Casamento de Rotas com =pattern()=
+- Segmentos exatos: =pattern('conta/entrar')=
+- Rota raiz: =pattern('')=
+- Parâmetros nomeados: =pattern('livro/:id')= extrai ={ id: '...' }=
+- Parâmetro curinga rest: =pattern('documento/*caminho')= captura múltiplos segmentos encadeados
+
+** Resolução e Precedência
+1. *Rotas do App*: Avaliadas em primeiro lugar, na ordem definida pelo consumidor.
+2. *Rotas Estruturais do Shell*: Avaliadas em seguida:
+   - =#/= -> Home
+   - =#/conta/entrar= -> Login
+   - =#/conta/cadastro= -> Cadastro
+   - =#/conta/esqueci-senha= -> Solicitação de redefinição de senha
+   - =#/conta/redefinir-senha?token=...= -> Definição de nova senha
+   - =#/conta/alterar-senha= -> Troca de senha autenticada
+   - =#/conta= -> Perfil do usuário logado
+   - =#/config/backend= -> Backends do app: endereço, origem e estado (=#/config/backend/servicos-rest=, o endereço antigo, também)
+   - =#/config/notificacoes= -> Ligar/desligar o Web Push
+   - =#/config/privacidade= -> Gestão de consentimento de telemetria
+3. *Tratamento de Erros e 404*: Se nenhuma rota casar, o router ativa o estado =NOT_FOUND= exibindo o componente =<not-found-view>= (nunca cai silenciosamente na Home).
+4. *Interceptação de Callback de Autenticação*: Detecta e neutraliza hashes de provedores externos como Supabase (=#access_token=...= ou =#type=recovery=), direcionando automaticamente para a tela de conta ou redefinição de senha sem expor tokens sensíveis.
+
+** Utilitários de Navegação
+- =href(path, query)=: Constrói URIs de hash formatadas e codificadas.
+- =navigate(path, query)=: Altera programaticamente o hash da janela.
+- Funções de atalho: =navigateHome()=, =navigateToLogin()=, =navigateToSignup()=, =navigateToAccount()=, =navigateToConfigPrivacy()=, etc.
+
+---
+
+* Configuração Central do App (=appshell.config.js=)
+
+Cada app tem um único arquivo com todos os seus *valores*: título, prefixo de storage, acessibilidade, analytics, push. O =main.js= fica só com o que é *código* (rotas, home, drawer, provedor de auth, listeners). Implementação: =src/app-config.js= (esquema, validação, ambiente) e =src/config.js= (=defineAppShellConfig=).
+
+#+begin_src js
+// appshell.config.js
+import { defineAppShellConfig } from 'fzl-fund-appshell--lit/config'
+
+export default defineAppShellConfig({
+  title: 'Meu App',
+  storagePrefix: 'meu-app',              // padrão: name do package.json
+  accessibility: { fonts: ['atkinson'] },
+  analytics: { requireConsent: true, privacyUrl: '#/privacidade' },
+  push: { vapidPublicKey: '', backend: 'api', path: '/push/subscriptions' },
+  backends: {
+    api: { url: 'http://localhost:8080/api', auth: 'bearer', health: '/health' },
+  },
+  debug: false,
+})
+#+end_src
+
+** Como chega ao navegador
+- O =vite.config.js= passa o arquivo ao preset: =appshellConfig({ ...appshell, manifest })=.
+- O preset aplica as variáveis de ambiente do modo atual, valida de novo e entrega tudo como a constante de build =__APPSHELL_CONFIG__=.
+- =createAppShell()= mescla sozinho (=mergeAppConfig=): o que o =main.js= passar vence campo a campo; =null= desliga o que o arquivo ligou.
+- =analytics.cookiePrefix= padrão é o =storagePrefix=; =manifest.name= padrão é o =title=.
+
+** Validação
+=defineAppShellConfig()= quebra o =vite dev=/=vite build= na hora para:
+- opção desconhecida, em qualquer seção (=titulo= no lugar de =title=);
+- tipos e formatos errados (id do GA4, chave VAPID);
+- *chave com nome de segredo* (=secret=, =password=, =private=, =credential=) em qualquer nível: o arquivo vai para o git e para o navegador de todo usuário.
+
+** Variáveis de ambiente
+O arquivo traz o padrão (normalmente o de desenvolvimento); cada ambiente sobrescreve sem editar o arquivo. Nome: =VITE_APPSHELL_= + o caminho em MAIÚSCULAS_COM_SUBLINHADO. Variável vazia não apaga o padrão.
+
+| Caminho               | Variável                              | Nome antigo (ainda aceito)       |
+|-----------------------+---------------------------------------+----------------------------------|
+| =title=               | =VITE_APPSHELL_TITLE=                 | =VITE_APP_TITLE=                 |
+| =analytics.id=        | =VITE_APPSHELL_ANALYTICS_ID=          | =VITE_GA4_MEASUREMENT_ID=        |
+| =analytics.privacyUrl= | =VITE_APPSHELL_ANALYTICS_PRIVACY_URL= | —                                |
+| =push.vapidPublicKey= | =VITE_APPSHELL_PUSH_VAPID_PUBLIC_KEY= | =VITE_PUSH_VAPID_PUBLIC_KEY=     |
+| =backends.<nome>.url= | =VITE_APPSHELL_BACKENDS_<NOME>_URL=   | =VITE_REST_API_BASE_URL= (só =api=) |
+
+Valores vindos do ambiente passam pela mesma validação (um id do GA4 errado no CI quebra o build). O preset guarda de onde veio cada valor (=configSource(caminho)=), para as telas de Config mostrarem.
+
+---
+
+* Inicialização e Configuração Declarativa (=createAppShell=)
+
+O ponto de entrada principal do shell é a função =createAppShell(config)= em =src/create-app-shell.js=. Os valores do =appshell.config.js= já chegam mesclados; os campos abaixo podem ser passados aqui para sobrescrevê-los.
+
+** Contrato de Configuração
+
+#+begin_src js
+import { createAppShell, pattern } from 'fzl-fund-appshell--lit'
+import { html } from 'lit'
+
+createAppShell({
+  mount: '#app',                      // Seletor CSS ou Elemento container DOM (obrigatório)
+  title: 'Meu Aplicativo',            // Nome da aplicação no cabeçalho (obrigatório)
+  home: () => html`<home-view></home-view>`, // Renderizador da tela inicial (obrigatório)
+
+  routes: [                           // Rotas personalizadas da aplicação (opcional)
+    {
+      name: 'detalhe',
+      match: pattern('item/:id'),
+      render: ({ params, query }) => html`<item-view .id=${params.id}></item-view>`
+    }
+  ],
+
+  drawer: {                           // Configuração do menu lateral (opcional)
+    sections: [
+      {
+        id: 'principal',
+        label: 'Navegação',
+        items: [
+          { label: 'Relatórios', icon: 'analytics', href: '#/relatorios' },
+          { label: 'Admin', icon: 'shield', href: '#/admin', visible: (user) => user?.isAdmin }
+        ]
+      }
+    ],
+    shellSections: {
+      conta: true,                    // Exibe menu Conta (default: true)
+      config: true                    // Exibe menu Config (default: true)
+    }
+  },
+
+  headerActions: () => html`<busca-global></busca-global>`, // Widget no topo direito (opcional)
+  footerItems: () => html`<span>(c) 2026 Minha Empresa</span>`, // Widget no rodapé (opcional)
+
+  analytics: {                        // Telemetria GA4 (opcional)
+    provider: 'ga4',
+    id: 'G-XXXXXXXXXX',
+    requireConsent: true,             // Exige aceite prévio (padrão seguro LGPD)
+    privacyUrl: 'https://exemplo.com/privacidade'
+  },
+
+  auth: meuProvedorDeAuth,            // Provedor customizado de autenticação (opcional)
+
+  push: {                             // Web Push (opcional; chave vazia desliga)
+    vapidPublicKey: import.meta.env.VITE_PUSH_VAPID_PUBLIC_KEY,
+    onSubscribe: (inscricao) => api.post('/push', inscricao),
+    onUnsubscribe: (inscricao) => api.delete('/push', inscricao)
+  },
+
+  on: {                               // Listeners dos eventos do shell (opcional)
+    'auth:login': ({ user, reason }) => carregarDados(user)
+  },
+  debug: false                        // true loga todos os eventos no console (opcional)
+})
+#+end_src
+
+** Validação Antecipada (=validateConfig=)
+Garante consistência antes da montagem no DOM, emitindo erros descritivos para:
+- Ausência de campos obrigatórios (=mount=, =title=, =home=).
+- Nomes de rotas ou IDs de seção duplicados ou inválidos.
+- Seções do drawer sem =items= nem =render= (ou com ambos).
+- IDs de Measurement do GA4 com padrão inválido.
+- Provedores de autenticação fora da especificação mínima.
+- Eventos desconhecidos em =on= (ex.: =user:login= em vez de =auth:login=).
+
+---
+
+* Gestão de Autenticação e Usuários
+
+A autenticação é construída sobre o padrão de *Fachada com Provedores Plugáveis*. A interface gráfica (=<auth-view>=, =<user-status>=) nunca acessa APIs de backend diretamente, consumindo apenas a API do =authService=.
+
+** Contrato do Provedor de Autenticação
+O aplicativo consumidor pode injetar seu próprio provedor (ex.: Supabase, Firebase, Keycloak, REST customizado) satisfazendo a seguinte interface:
+
+| Método / Propriedade                   | Tipo       | Descrição                                                                 |
+|----------------------------------------+------------+---------------------------------------------------------------------------|
+| =signIn({ email, password })=          | Obrigatório| Autentica credenciais e devolve objeto de usuário ={ id, name, email }=. |
+| =signOut()=                            | Obrigatório| Encerra a sessão ativa.                                                   |
+| =signUp({ name, email, password })=    | Opcional   | Registra uma nova conta.                                                  |
+| =requestPasswordReset({ email, redirectTo })= | Opcional | Inicia fluxo de recuperação de senha por e-mail.                          |
+| =resetPassword({ token, password })=   | Opcional   | Grava a nova senha usando o token recebido.                               |
+| =changePassword({ user, currentPassword, newPassword })= | Opcional | Troca de senha para usuário já autenticado.               |
+| =init({ setUser })=                    | Opcional   | Inicializa verificação de sessão e escuta mudanças em segundo plano. =setUser(user, reason?)= aceita um motivo opcional (ex.: ='expired'=), repassado aos eventos =auth:*=. |
+| =getAccessToken()=                     | Opcional   | Token de acesso de quem está logado (renovado, se o provedor renova). Os backends com =auth: 'bearer'= o mandam em =Authorization=. |
+| =passwordMinLength=                    | Opcional   | Tamanho mínimo exigido para senhas (padrão: 6).                            |
+
+** Capacidades Dinâmicas da UI (=supports=)
+A interface se adapta aos recursos suportados pelo provedor:
+- Se o provedor não implementar =signUp=, os botões e links de "Criar conta" são ocultados.
+- Se não houver =requestPasswordReset=, a opção "Esqueci minha senha" não é exibida.
+
+** Provedor Local Padrão (=localProvider=)
+Incluído para desenvolvimento e demonstração:
+- Armazenamento em =localStorage= sob o prefixo da aplicação.
+- Hash de senha seguro com salt aleatório e =SHA-256= via Web Crypto API (=crypto.subtle=).
+- Tokens de recuperação com validade de 30 minutos e uso único.
+- Isolamento por aplicação.
+
+** Vistas de Autenticação (=<auth-view>=)
+Subcomponentes para todas as etapas do ciclo de vida:
+- =signin=: Formulário com validação de formato e tratamento de erros.
+- =signup=: Cadastro com confirmação de senha e tamanho mínimo dinâmico.
+- =forgot=: Solicitação de link de redefinição de senha.
+- =reset=: Cadastro da nova senha após validação do token.
+- =change=: Formulário de troca de senha exigindo a senha atual.
+- =profile=: Exibição dos dados da conta atual e data de criação.
+
+---
+
+* Eventos do Ciclo de Vida (=shellEvents=)
+
+O app consumidor reage ao que acontece no shell (login, queda de rede, troca de rota...) sem conhecer os serviços por dentro. Implementação em =src/services/shell-events.js=.
+
+** Registrando listeners
+#+begin_src js
+import { createAppShell, shellEvents } from 'fzl-fund-appshell--lit'
+
+// Na configuração — registrados antes de o shell montar, então pegam a
+// sessão restaurada, a primeira rota e o shell:ready.
+createAppShell({
+  // ...
+  on: {
+    'auth:login': ({ user, reason }) => reason !== 'restored' && boasVindas(user),
+    'auth:logout': () => limparCachePrivado(),
+    'network:offline': () => filaDeSync.pausar(),
+  },
+})
+
+// Ou depois, de qualquer módulo. Devolve a função que remove o listener.
+const off = shellEvents.on('network:online', () => filaDeSync.enviar())
+shellEvents.once('shell:ready', ({ shell }) => ...)
+shellEvents.onAny((nome, detalhe) => ...)
+#+end_src
+
+** Eventos disponíveis
+| Evento                 | Detalhe                              | Quando                                                        |
+|------------------------+--------------------------------------+---------------------------------------------------------------|
+| =shell:ready=          | ={ shell }=                          | O =<app-shell>= renderizou pela primeira vez.                 |
+| =auth:login=           | ={ user, reason }=                   | Alguém entrou. =reason=: =signIn=, =signUp=, =passwordReset=, =restored= (sessão salva ao abrir o app), =external= (outra aba, retorno do Keycloak) ou o motivo dado pelo provedor. |
+| =auth:logout=          | ={ user, reason }=                   | Alguém saiu (=user= é quem saiu). =reason=: =signOut=, =providerChange=, =external= ou o do provedor (ex.: =expired=). |
+| =auth:signup=          | ={ user }=                           | Conta nova (vem antes do =auth:login= com =reason: 'signUp'=). |
+| =network:online=       | ={ online, kind }=                   | A conexão voltou.                                             |
+| =network:offline=      | ={ online, kind }=                   | A conexão caiu.                                               |
+| =network:change=       | ={ online, kind }=                   | Mudou o tipo de rede (wifi, 4g...) sem cair — só Chromium.    |
+| =route:change=         | ={ name, params, query, initial }=   | Rota resolvida; =initial= na carga da página.                 |
+| =app:visible=          | ={}=                                 | O app voltou ao primeiro plano (aba/PWA retomada).            |
+| =app:hidden=           | ={}=                                 | O app foi para o segundo plano.                               |
+| =pwa:update-available= | ={}=                                 | Há versão nova (o toast "Atualizar" aparece).                 |
+| =pwa:offline-ready=    | ={}=                                 | O service worker terminou o cache; o app já abre sem rede.    |
+| =pwa:installed=        | ={}=                                 | O usuário instalou o app.                                     |
+| =pwa:install-available= | ={ mode }=                          | Prompt de instalação do PWA disponível (=native= ou =ios=).   |
+| =pwa:install-accepted=  | ={}=                                | Usuário aceitou instalar o aplicativo pelo prompt do shell.   |
+| =pwa:install-dismissed= | ={ source }=                        | Usuário dispensou o prompt (=native= ou =banner=).            |
+| =consent:change=       | ={ consent }=                        | Consentimento de analytics mudou (=granted=/=denied=).        |
+| =a11y:change=          | ={ preferences }=                    | Tema, fonte ou tamanho do texto mudou.                        |
+| =notification:new=     | ={ notification, userId }=           | Notificação nova no sino do cabeçalho (=notificationService.add=). |
+| =push:permission-change= | ={ permission }=                   | Permissão de notificação mudou (=granted=/=denied=/=default=). |
+| =push:subscribed=      | ={ subscription }=                   | Push ativado e inscrição entregue ao backend.                 |
+| =push:unsubscribed=    | ={}=                                 | Push desativado.                                              |
+| =push:subscription-change= | ={ subscription }=               | O navegador trocou a inscrição; a nova já foi reentregue.     |
+| =push:received=        | ={ title, body, url, data }=         | Push chegou com o app aberto (a notificação do sistema aparece igual). |
+| =push:clicked=         | ={ url, data, action }=              | O usuário tocou na notificação; depois do evento o shell navega até =url=. |
+| =backend:reachable=    | ={ backend, url }=                   | O backend respondeu (de novo).                                |
+| =backend:unreachable=  | ={ backend, url, error }=            | O backend parou de responder (rede, tempo limite, 502/503/504). |
+| =backend:unauthorized= | ={ backend, url, status }=           | O backend respondeu 401: sessão vencida ou ausente.           |
+
+** Regras
+- *Lista fechada*: nome fora de =SHELL_EVENTS= dá erro no =on()= e no =emit()=. Eventos de domínio do app ficam no próprio app.
+- *Mudanças, não estado*: quem se registra depois não recebe o passado. O estado atual vem dos serviços (=authService.getCurrentUser()=, =networkService.isOnline()=, =networkService.kind()=).
+- *Isolamento de erros*: listener que lança (ou promise rejeitada) vai para o console; os demais listeners e o shell seguem.
+- *Online ≠ internet*: =network:online= significa que o aparelho tem alguma rede, não que o backend responde.
+- *Sem log por padrão*: o shell não escreve no console; =debug: true= loga todos os eventos. O =demo/main.js= mostra um =on= completo só com =console.log=.
+
+---
+
+* Notificações Push (Web Push)
+
+Avisos do app com ele fechado. O shell cuida do navegador (permissão, inscrição, service worker, cliques); o *backend do app* guarda as inscrições e envia os pushes com a chave privada VAPID. Implementação: =src/services/push-service.js= (página) e =src/pwa/push-sw.js= (service worker).
+
+** Ligando
+1. Gere o par de chaves VAPID: =npx web-push generate-vapid-keys=. A pública vai em =VITE_PUSH_VAPID_PUBLIC_KEY=; a privada fica só no backend.
+2. Diga ao shell como entregar a inscrição ao backend. O jeito curto, no =appshell.config.js=: =push: { backend: 'api', path: '/push/subscriptions' }= — o shell faz =POST= da inscrição em =path= ao ligar e =DELETE= no mesmo =path= ao desligar. Para algo diferente, passe =push: { onSubscribe, onUnsubscribe? }= ao =createAppShell=: =onSubscribe= recebe a inscrição em JSON (={ endpoint, keys: { p256dh, auth } }=) e a guarda no backend. Nos dois casos, se a entrega falhar, a inscrição é desfeita.
+3. O usuário liga em *Config > Notificações*. É o único lugar em que o shell pede a permissão: o pedido precisa nascer de um clique (Safari/iOS recusam fora dele).
+
+** Payload que o backend envia
+#+begin_src json
+{ "title": "Pedido 42", "body": "Saiu para entrega", "url": "#/pedidos/42",
+  "icon": "icons/icon-192.png", "tag": "pedido-42", "data": { "id": 42 },
+  "actions": [{ "action": "ver", "title": "Ver pedido" }] }
+#+end_src
+Só =title= é esperado; texto puro (não JSON) vira o =body=. =url= é para onde o clique leva.
+
+** Comportamento
+- *Push recebido*: o service worker sempre mostra a notificação do sistema (a inscrição é =userVisibleOnly=) e, com o app aberto, emite =push:received=.
+- *Clique*: com o app aberto, foca a aba, emite =push:clicked= e navega até =url=. Com o app fechado, abre já em =url= e emite =push:clicked= na carga, antes da primeira rota.
+- *Inscrição trocada pelo navegador* (=pushsubscriptionchange=): o service worker reinscreve; a página reentrega a nova ao =onSubscribe= — na hora, se estiver aberta, ou na próxima abertura (compara com o último endpoint entregue).
+- *Logout*: o shell não desliga o push sozinho. Se o app não deve avisar quem saiu, registre =auth:logout= → =pushService.disable()=.
+- *Service worker*: o preset do Vite publica =appshell-push-sw.js= e o carrega no =sw.js= por =importScripts= — o app continua no =generateSW=. No =npm run dev= não há service worker; teste com =npm run serve= e o botão "Push" do Chrome DevTools (Application > Service workers).
+
+** Limites
+- iOS/iPadOS: só com o app instalado na tela inicial (16.4+); a tela de Config explica isso.
+- Firefox entrega pelos servidores da Mozilla; Chrome, pelos do Google (FCM) — vale citar na política de privacidade.
+
+** API (=pushService=)
+=isConfigured()=, =isSupported()=, =isAvailable()=, =permission()=, =isActive()=, =enable()= (dentro de um clique), =disable()=, =subscribe(callback)=.
+
+---
+
+* Sistema de Notificações do Usuário
+
+O serviço =notificationService= e o componente =<user-notifications>= gerenciam mensagens destinadas ao usuário logado.
+
+** Recursos de Notificação
+- *Ícone com Badge*: Sino no cabeçalho exibindo contador de notificações não lidas.
+- *Painel Popover*: Lista de notificações com título, corpo e marcação de status (lida/não lida).
+- *Ações em Lote e Individuais*: "Marcar como lida" por item e botão "Marcar todas como lidas".
+- *Isolamento e Persistência*: Cada usuário tem sua própria lista vinculada ao seu ID no =localStorage=.
+- *Sincronização entre Abas*: Ouvinte de evento =storage= atualiza a contagem instantaneamente se o usuário ler uma notificação em outra aba.
+- *Gatilho de Boas-Vindas*: Ao cadastrar nova conta, gera automaticamente uma notificação de boas-vindas.
+
+---
+
+* Compartilhamento Social ("Compartilhar este app")
+
+O appshell inclui no menu lateral (drawer) uma seção sanfonada padronizada para compartilhamento nas redes sociais e canais mais populares no Brasil.
+
+** Redes e canais suportados
+- *WhatsApp* (=whatsapp=): Envio direto de mensagem via Web/App API (=api.whatsapp.com/send=).
+- *Telegram* (=telegram=): Compartilhamento com texto e link via =t.me/share/url=.
+- *Facebook* (=facebook=): Compartilhador oficial via =facebook.com/sharer/sharer.php=.
+- *X (antigo Twitter)* (=x= ou alias =twitter=): Tweet formatado via =x.com/intent/tweet=.
+- *LinkedIn* (=linkedin=): Compartilhamento profissional via =linkedin.com/sharing/share-offsite=.
+- *Copiar link* (=copy= ou alias =clipboard=): Copia a URL para a área de transferência (=navigator.clipboard.writeText=) com anúncio de acessibilidade (=announce=) e feedback visual "Link copiado!".
+- *Mais opções* (=native=): Aciona a Web Share API nativa do dispositivo (=navigator.share=) onde disponível.
+- *E-mail* (=email=): Disparo de =mailto:= com assunto e corpo pré-preenchidos.
+
+** Configuração declarativa
+No =appshell.config.js= ou no =createAppShell()=:
+
+#+begin_src js
+// No appshell.config.js
+export default defineAppShellConfig({
+  title: 'Meu App',
+  share: {
+    enabled: true,                       // default: true (false desativa o painel)
+    title: 'Compartilhar este app',       // rótulo do acordeão (default: 'Compartilhar este app')
+    networks: ['whatsapp', 'telegram', 'facebook', 'x', 'linkedin', 'copy'], // redes exibidas
+    text: 'Confira este aplicativo!',    // mensagem opcional (default: title do app)
+    url: 'https://meuapp.com',           // url opcional (default: location.href)
+  }
+})
+
+// Ou desativação rápida via drawer.shellSections:
+createAppShell({
+  drawer: {
+    shellSections: { compartilhar: false }
+  }
+})
+#+end_src
+
+** Design e Acessibilidade
+- *Ícones SVG vetoriais*: Os logotipos oficiais utilizam preenchimento =fill="currentColor"= no =slot="start"= do =md-list-item=, adaptando-se instantaneamente a temas claros, escuros e alto contraste (WCAG AAA).
+- *Acessibilidade*: A cópia de link emite aviso para leitores de tela via =announce()= sem roubar o foco; links externos usam =rel="noopener noreferrer"=.
+- *Telemetria e Ciclo de Vida*: Cada clique em compartilhamento dispara o evento =share:click= no =shellEvents= e despacha o evento padrão =share= no Google Analytics 4.
+
+---
+
+* Telemetria e Analytics (Google Analytics 4)
+
+O serviço =analyticsService= em =src/services/analytics-service.js= oferece medição de tráfego de ponta a ponta sem poluir o =index.html=.
+
+** Características do Analytics
+- *Carregamento Dinâmico em Runtime*: O script do =gtag.js= é baixado sob demanda apenas quando ativado e consentido.
+- *Compatibilidade Real com Hash Router*:
+  - O GA4 tradicional depende de History API e perde navegações de hash.
+  - O appshell desativa o envio padrão (=send_page_view: false=) e despacha eventos manuais de =page_view= em cada mudança resolvida pelo router.
+- *Agrupamento Semântico*: Envia o parâmetro =route_name= (ex.: ='livro'=) além de =page_location=, permitindo relatórios agregados por tela em vez de URLs fragmentadas por IDs dinâmicos.
+- *Sanitização de Privacidade*: Higieniza URLs antes do envio, removendo parâmetros sensíveis de query e hash (como =access_token=, =refresh_token=, =token=, =code=, =password=).
+- *Isolamento de Cookies*: Suporte a =cookiePrefix= para evitar colisão do cookie =_ga= entre diferentes aplicações na mesma origem.
+- *Eventos Customizados*: Função =track(eventName, params)= exportada publicamente para rastreamento de ações do domínio.
+
+---
+
+* Conformidade com Privacidade e LGPD (Consent Mode v2)
+
+Em conformidade com a LGPD e o Google Consent Mode v2, o módulo =consentService= gerencia a concessão e revogação de permissões de telemetria.
+
+** Recursos de Privacidade
+- *Padrão Seguro (=requireConsent: true=)*: Enquanto o usuário não responder ao banner, o =gtag.js= não é baixado e nenhum cookie é gravado (Modo Básico).
+- *Banner de Consentimento (=<consent-banner>=)*:
+  - Posicionado de forma acessível e não intrusiva acima do rodapé.
+  - Botões "Recusar" e "Aceitar" com a mesma hierarquia visual (sem padrões escuros/dark patterns).
+  - Link configurável para a política de privacidade (=privacyUrl=).
+- *Gravação e Revogação Imediata*:
+  - Ao aceitar, envia =consent default= e processa o =page_view= inicial pendente.
+  - Ao revogar no painel de configurações (=#/config/privacidade=), dispara =consent update= como negado e remove os cookies =_ga*= da aplicação.
+
+---
+
+* Recursos PWA e Modo Offline
+
+** Service Worker e Caching (Workbox)
+- Gerenciado via =vite-plugin-pwa= com estratégia =registerType: 'prompt'=.
+- Precacheamento dos assets essenciais: JavaScript, CSS, HTML, Webmanifest, SVG e fontes WOFF2.
+- Operação 100% offline garantida após o primeiro carregamento.
+
+** Fontes e Ícones Autohospedados
+- Ícones do *Material Symbols Outlined* embutidos localmente via pacote =@material-symbols/font-400=.
+- Zero dependência externa do Google Fonts em runtime.
+
+** Gerador de Ícones PWA (=appshell-generate-icons=)
+- Script utilitário em =scripts/generate-icons.mjs= (usando a biblioteca =sharp=).
+- Gera automaticamente os 11 tamanhos necessários de ícones PWA (48px a 512px, incluindo versão maskable) a partir de um único =favicon.svg=.
+- Executável como comando de linha: =npx appshell-generate-icons --svg ./public/favicon.svg --out ./public/icons=.
+
+** Prompt de Instalação PWA (opt-out)
+- Habilitado por padrão ao abrir o aplicativo: o =installService= (=src/services/install-service.js=) captura =beforeinstallprompt= no carregamento, detecta modo já instalado (=display-mode: standalone= / =navigator.standalone= / =appinstalled=) e também exibe instruções no Safari iOS (=iosHint: true=) por meio do banner não intrusivo =<install-prompt-banner>= e da ação no drawer.
+- Para *opt-out* completo em aplicações consumidoras, defina =installPrompt: false= ou =installPrompt: { enabled: false }= em =appshell.config.js= ou em =createAppShell()=. Opções disponíveis: ={ enabled: true, iosHint: true, dismissDays: 14, showInDrawer: true }=.
+
+---
+
+* Design System e Temas (Material Design 3)
+
+- *Base de Componentes*: Material Web oficial (botões, listas, ícones, acordeões, campos de texto, switches).
+- *Folha de Estilos Centralizada (=src/styles/theme.css=)*:
+  - Variáveis de cores semânticas Material 3: =--md-sys-color-primary=, =--md-sys-color-surface=, =--md-sys-color-outline=, etc.
+  - Temas Claro, Escuro, Alto contraste claro e Alto contraste escuro, com todos os papéis de cor do Material 3 definidos em cada um.
+  - Adaptação automática às preferências do sistema operacional via =prefers-color-scheme=, =prefers-contrast= e =prefers-reduced-motion=.
+
+---
+
+* Acessibilidade (tema, fonte e tamanho do texto)
+
+Normas, nível de conformidade e referências: [[file:acessibilidade.org][acessibilidade.org]].
+
+- *Config > Acessibilidade* (=#/config/acessibilidade=): o usuário escolhe tema (inclusive alto contraste, >= 7:1), fonte (sistema, Atkinson Hyperlegible Next, OpenDyslexic) e tamanho do texto (100% a 200%). Vale na hora e fica salvo com o prefixo do app.
+- *=accessibilityService=* (exportado): =get()=, =set({ theme, font, textScale })=, =reset()=, =subscribe()=.
+- *Por app, no =appshell.config.js=*: quais fontes e temas oferecer, a faixa de tamanho e os padrões. Ausente = tudo ligado; =accessibility: false= desliga. Só as fontes habilitadas entram no bundle e no precache do PWA.
+
+#+begin_src javascript
+// appshell.config.js — lido pelo vite.config.js: appshellConfig({ ...appshell, manifest })
+import { defineAppShellConfig } from 'fzl-fund-appshell--lit/config'
+
+export default defineAppShellConfig({
+  title: 'Ler-gislação',
+  accessibility: {
+    fonts: ['atkinson', 'opendyslexic'],
+    themes: ['light', 'dark', 'high-contrast-light', 'high-contrast-dark'],
+    textScale: { min: 1, max: 2 },
+    defaults: { font: 'atkinson', theme: 'system', textScale: 1 },
+  },
+})
+#+end_src
+
+---
+
+* Isolamento de Storage Multi-App
+
+Para permitir que múltiplas aplicações derivadas rodem na mesma origem (como =usuario.github.io/app1= e =usuario.github.io/app2=) sem compartilhar dados indevidamente no =localStorage=:
+
+- *Módulo =storage-keys.js=*: Fornece =storageKey(sufixo)=.
+- *Injeção em Build*: A constante =__APP_STORAGE_PREFIX__= é injetada pelo preset do Vite: o =storagePrefix= do =appshell.config.js= ou, sem ele, o nome do =package.json= da aplicação consumidora.
+- Chaves geradas assumem o padrão: =<prefixo-do-app>:<categoria>:<nome>=.
+
+---
+
+* Backends do App (=backends= e =backend()=)
+
+O app declara seus servidores no =appshell.config.js= e os usa por nome. O shell sabe *onde* cada um está, *como entrar* nele e *se ele responde* — nada além: cache, fila offline e endpoints tipados ficam no app. Implementação: =src/services/backend-service.js=.
+
+** Declarando
+#+begin_src js
+backends: {
+  api:      { url: 'http://localhost:8080/api', auth: 'bearer', health: '/health', timeoutMs: 15000 },
+  arquivos: { url: '/files' },        // mesma origem; auth padrão: 'none'
+}
+#+end_src
+| Opção       | Padrão  | Descrição                                                                 |
+|-------------+---------+---------------------------------------------------------------------------|
+| =url=       | —       | Absoluta (=http(s)://=) ou caminho da mesma origem (=/api=). Vazia = ainda não configurado. Por ambiente: =VITE_APPSHELL_BACKENDS_<NOME>_URL=. |
+| =auth=      | =none=  | =bearer= manda =Authorization: Bearer <token>= com o =getAccessToken()= do provedor de auth. |
+| =health=    | —       | Caminho da checagem de saúde (=GET=, sem login). Sem ele, o estado só aparece após a primeira chamada. |
+| =timeoutMs= | =15000= | Tempo limite de cada chamada.                                             |
+
+** Usando
+#+begin_src js
+import { backend, BackendError } from 'fzl-fund-appshell--lit'
+
+const pedidos = await backend('api').get('/pedidos', { query: { status: 'aberto' } })
+await backend('api').post('/pedidos', novoPedido)       // objeto -> JSON
+await backend('arquivos').put('/foto', formData)        // FormData/Blob passam como vieram
+await backend('api').get('/lento', { timeoutMs: 60000, signal: controller.signal })
+#+end_src
+- Métodos: =get=, =delete=, =post=, =put=, =patch=, =request(método, caminho, opções)=. Opções: =query=, =body=, =headers=, =timeoutMs=, =signal=.
+- Resposta JSON vira objeto; outro tipo, texto; =204=, =null=.
+- O caminho é sempre relativo ao backend: uma URL de outra origem é recusada, para o token do usuário não sair para um host que o app não declarou.
+
+** Erros (=BackendError=)
+Mensagem pronta para o usuário (como o resto do shell) e, para o app decidir, =status=, =code= (=http=, =network=, =timeout=, =not-configured=, =bad-path=) e =body=. Em 400/409/422, a =message= do corpo da resposta é usada; 401, 403 e 5xx têm textos próprios e nunca mostram detalhes do servidor.
+
+** Estado e eventos
+- Cada backend fica =respondendo=, =não responde= ou =desconhecido=, pela checagem de saúde e por toda chamada normal (falha de rede, tempo limite e 502/503/504 contam como fora).
+- Mudanças saem como =backend:reachable= / =backend:unreachable=; um 401, como =backend:unauthorized= — o shell não manda para o login sozinho, o app decide.
+- Sem polling: o shell checa ao abrir, quando a rede volta e quando o app volta ao primeiro plano (no máximo a cada 30 s).
+
+** Tela Config > Backend
+Lista cada backend com endereço, *de onde ele veio* (=appshell.config.js= ou o nome da variável de ambiente), se manda o login, o tempo limite e o estado, com "Verificar agora". Somente leitura, de propósito: se o usuário pudesse trocar o endereço, bastaria convencê-lo a apontar para outro servidor para o token e os dados dele irem junto.
+
+---
+
+* Preset de Integração Vite (=fzl-fund-appshell--lit/vite=)
+
+O arquivo =vite/preset.js= simplifica o =vite.config.js= de qualquer aplicação consumidora:
+
+#+begin_src js
+import { defineConfig, mergeConfig } from 'vite'
+import { appshellConfig } from 'fzl-fund-appshell--lit/vite'
+
+export default defineConfig(
+  mergeConfig(
+    appshellConfig({
+      base: '/meu-app/',
+      manifest: {
+        name: 'Meu Aplicativo Completo',
+        short_name: 'MeuApp',
+        theme_color: '#1e88e5'
+      }
+    }),
+    {
+      // Customizações extras específicas do app consumidor
+    }
+  )
+)
+#+end_src
+
+** Benefícios Fornecidos pelo Preset
+- Injeção de =__APP_VERSION__= e =__APP_STORAGE_PREFIX__=.
+- Deduplicação mandatória de =lit= e =@material/web= no bundle para evitar o erro "CustomElement has already been defined".
+- Configuração do plugin PWA e manifest pré-preenchido.
+
+---
+
+* Scripts e Ferramentas CLI Disponíveis
+
+| Script / Comando | Binário Package.json | Finalidade |
+|------------------+----------------------+------------|
+| =scripts/generate-icons.mjs= | =appshell-generate-icons= | Converte um SVG de entrada em toda a grade de ícones PNG para PWA. |
+| =scripts/set-ga4-variable.sh= | =appshell-set-ga4-variable= | Configura interativamente a variável =VITE_GA4_MEASUREMENT_ID= no GitHub Actions. |
+| =scripts/githubactions-env-var--list-variables.sh= | =appshell-list-gh-variables= | Lista variáveis e segredos configurados no repositório GitHub. |
+
+---
+
+* Resumo dos Arquivos e Estrutura do Shell
+
+#+begin_src text
+src/
+├── index.js                     # Ponto de exportação da API pública do pacote
+├── create-app-shell.js          # Lógica de validação e montagem do shell
+├── router.js                    # Hash router SPA genérico
+├── storage-keys.js              # Gerenciador de prefixos de storage isolados
+├── app-config.js                # appshell.config.js: esquema, validação, ambiente, mescla
+├── config.js                    # defineAppShellConfig (fzl-fund-appshell--lit/config)
+├── pwa/
+│   └── push-sw.js               # Web Push no service worker (appshell-push-sw.js)
+├── styles/
+│   └── theme.css                # Tokens de design Material 3 (claro/escuro)
+├── services/
+│   ├── analytics-service.js     # Integração GA4 e sanitização de dados
+│   ├── auth-service.js          # Fachada de autenticação e provedor local
+│   ├── consent-service.js       # Controle de consentimento LGPD
+│   ├── backend-service.js       # Backends do app: cliente, token, saúde
+│   ├── notification-service.js  # Central de notificações por usuário
+│   ├── network-service.js       # Estado de rede (online/offline, tipo)
+│   ├── push-service.js          # Web Push do lado da página
+│   └── shell-events.js          # Eventos do ciclo de vida (shellEvents)
+└── webcomponents/
+    ├── app-shell.js             # Casca principal (layout, drawer, slots, router hook)
+    ├── app-header.js            # Top bar fixa com título, ações e user status
+    ├── app-footer.js            # Rodapé fixo com status, relógio e versão
+    ├── app-clock.js             # Relógio em tempo real
+    ├── app-version.js           # Exibição de versão do app
+    ├── connection-status.js     # Monitor de status de rede
+    ├── user-status.js           # Avatar e menu de login/conta
+    ├── user-notifications.js    # Sino e menu de notificações
+    ├── nav-accordion.js         # Seções sanfonadas do drawer
+    ├── auth-view.js             # Telas de login, cadastro, esqueci e redefinir senha
+    ├── consent-banner.js        # Banner de consentimento LGPD
+    ├── config-privacy-view.js   # Painel de preferências de privacidade
+    ├── config-backend-view.js   # Config > Backend: endereço, origem e estado
+    ├── config-notifications-view.js # Config > Notificações (Web Push)
+    ├── not-found-view.js        # Página 404
+    └── md-imports.js            # Registro consolidado dos componentes Material Web
+#+end_src

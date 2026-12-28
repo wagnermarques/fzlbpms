@@ -1,0 +1,2852 @@
+{
+  "schemaVersion": "1.0.0",
+  "readme": "",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "src/index.ts",
+      "declarations": [],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "*",
+          "declaration": {
+            "name": "*",
+            "package": "@fzl/core"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "*",
+          "declaration": {
+            "name": "*",
+            "module": "src/components/button/button.component"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "*",
+          "declaration": {
+            "name": "*",
+            "module": "src/components/crumb/crumb.component"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "*",
+          "declaration": {
+            "name": "*",
+            "module": "src/components/card-list/card.component"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "*",
+          "declaration": {
+            "name": "*",
+            "module": "src/components/card-list/card-list.component"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "*",
+          "declaration": {
+            "name": "*",
+            "module": "src/components/availability-grid/availability-grid.component"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "*",
+          "declaration": {
+            "name": "*",
+            "module": "src/components/grid/data-grid.component"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/card-list/card-list.component.ts",
+      "declarations": [
+        {
+          "kind": "function",
+          "name": "parseFzlCardItems",
+          "return": {
+            "type": {
+              "text": "FzlCardItem[]"
+            }
+          },
+          "parameters": [
+            {
+              "name": "items",
+              "type": {
+                "text": "FzlCardItem[] | string | null | undefined"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "function",
+          "name": "sortFzlCardItems",
+          "return": {
+            "type": {
+              "text": "FzlCardItem[]"
+            }
+          },
+          "parameters": [
+            {
+              "name": "items",
+              "type": {
+                "text": "FzlCardItem[]"
+              }
+            },
+            {
+              "name": "sortBy",
+              "type": {
+                "text": "string"
+              }
+            },
+            {
+              "name": "sortOrder",
+              "default": "'asc'",
+              "type": {
+                "text": "FzlSortOrder"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "function",
+          "name": "filterFzlCardItems",
+          "return": {
+            "type": {
+              "text": "FzlCardItem[]"
+            }
+          },
+          "parameters": [
+            {
+              "name": "items",
+              "type": {
+                "text": "FzlCardItem[]"
+              }
+            },
+            {
+              "name": "query",
+              "type": {
+                "text": "string"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "function",
+          "name": "applyPersistedCardOrder",
+          "return": {
+            "type": {
+              "text": "FzlCardItem[]"
+            }
+          },
+          "parameters": [
+            {
+              "name": "items",
+              "type": {
+                "text": "FzlCardItem[]"
+              }
+            },
+            {
+              "name": "orderIds",
+              "type": {
+                "text": "string[]"
+              }
+            }
+          ],
+          "description": "Reorders a list of cards according to a sequence of saved IDs."
+        },
+        {
+          "kind": "class",
+          "description": "Pure ES6 Custom Element (`fzl-es6-card-list`)\nDisplays structured cards with sorting, filtering, and responsive scrolling.",
+          "name": "FzlEs6CardList",
+          "cssParts": [
+            {
+              "description": "The outer root container",
+              "name": "container"
+            },
+            {
+              "description": "The top sorting and filtering toolbar",
+              "name": "toolbar"
+            },
+            {
+              "description": "The scrollable card container element",
+              "name": "list"
+            },
+            {
+              "description": "Each card element in the collection",
+              "name": "card"
+            },
+            {
+              "description": "Card header element",
+              "name": "card-header"
+            },
+            {
+              "description": "Card description/body element",
+              "name": "card-body"
+            },
+            {
+              "description": "Card footer containing tags and action",
+              "name": "card-footer"
+            },
+            {
+              "description": "Reordering buttons container on each card",
+              "name": "reorder-controls"
+            }
+          ],
+          "members": [
+            {
+              "kind": "field",
+              "name": "_items",
+              "type": {
+                "text": "FzlCardItem[]"
+              },
+              "privacy": "private",
+              "default": "[]"
+            },
+            {
+              "kind": "field",
+              "name": "_initialItems",
+              "type": {
+                "text": "FzlCardItem[] | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "_layout",
+              "type": {
+                "text": "FzlCardLayout"
+              },
+              "privacy": "private",
+              "default": "'grid'"
+            },
+            {
+              "kind": "field",
+              "name": "_maxHeight",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "'none'"
+            },
+            {
+              "kind": "field",
+              "name": "_sortBy",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "''"
+            },
+            {
+              "kind": "field",
+              "name": "_sortOrder",
+              "type": {
+                "text": "FzlSortOrder"
+              },
+              "privacy": "private",
+              "default": "'asc'"
+            },
+            {
+              "kind": "field",
+              "name": "_allowSort",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "false"
+            },
+            {
+              "kind": "field",
+              "name": "_allowFilter",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "false"
+            },
+            {
+              "kind": "field",
+              "name": "_allowReorder",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "false"
+            },
+            {
+              "kind": "field",
+              "name": "_storageKey",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "''"
+            },
+            {
+              "kind": "field",
+              "name": "_storageType",
+              "type": {
+                "text": "'local' | 'session'"
+              },
+              "privacy": "private",
+              "default": "'local'"
+            },
+            {
+              "kind": "field",
+              "name": "_emptyText",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "'Nenhum item encontrado'"
+            },
+            {
+              "kind": "field",
+              "name": "_collapsibleCards",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "false"
+            },
+            {
+              "kind": "field",
+              "name": "_cardBodyMaxHeight",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "'180px'"
+            },
+            {
+              "kind": "field",
+              "name": "_userExpandedState",
+              "privacy": "private",
+              "default": "new Map<string, boolean>()"
+            },
+            {
+              "kind": "field",
+              "name": "_filterQuery",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "''"
+            },
+            {
+              "kind": "field",
+              "name": "_draggedIndex",
+              "type": {
+                "text": "number | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "_dragOverIndex",
+              "type": {
+                "text": "number | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "_root",
+              "type": {
+                "text": "ShadowRoot"
+              },
+              "privacy": "private",
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "_toolbarEl",
+              "type": {
+                "text": "HTMLDivElement"
+              },
+              "privacy": "private",
+              "readonly": true,
+              "default": "this._root.querySelector('.fzl-toolbar')"
+            },
+            {
+              "kind": "field",
+              "name": "_feedEl",
+              "type": {
+                "text": "HTMLUListElement"
+              },
+              "privacy": "private",
+              "readonly": true,
+              "default": "this._root.querySelector('.fzl-card-feed')"
+            },
+            {
+              "kind": "field",
+              "name": "_keyNav",
+              "type": {
+                "text": "FzlKeyNavController"
+              },
+              "privacy": "private",
+              "readonly": true,
+              "default": "new FzlKeyNavController(this, { orientation: 'both', rovingTabIndex: true, getItems: () => Array.from(this._feedEl.querySelectorAll<HTMLElement>('.fzl-card')), })"
+            },
+            {
+              "kind": "field",
+              "name": "items",
+              "type": {
+                "text": "FzlCardItem[] | string"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "layout",
+              "type": {
+                "text": "FzlCardLayout"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "maxHeight",
+              "type": {
+                "text": "string"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "sortBy",
+              "type": {
+                "text": "string"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "sortOrder",
+              "type": {
+                "text": "FzlSortOrder"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "allowSort",
+              "type": {
+                "text": "boolean"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "allowFilter",
+              "type": {
+                "text": "boolean"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "allowReorder",
+              "type": {
+                "text": "boolean"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "storageKey",
+              "type": {
+                "text": "string"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "storageType",
+              "type": {
+                "text": "'local' | 'session'"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "emptyText",
+              "type": {
+                "text": "string"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "collapsibleCards",
+              "type": {
+                "text": "boolean"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "cardBodyMaxHeight",
+              "type": {
+                "text": "string"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "isCardExpanded",
+              "privacy": "public",
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "item",
+                  "type": {
+                    "text": "FzlCardItem"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "toggleCardExpand",
+              "privacy": "public",
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "item",
+                  "type": {
+                    "text": "FzlCardItem"
+                  }
+                },
+                {
+                  "name": "index",
+                  "type": {
+                    "text": "number"
+                  }
+                },
+                {
+                  "name": "event",
+                  "optional": true,
+                  "type": {
+                    "text": "Event"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "expandAllCards",
+              "privacy": "public",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "collapseAllCards",
+              "privacy": "public",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_getStorage",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "Storage | null"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_getPersistedOrderIds",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "string[] | null"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_persistOrderIds",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "orderIds",
+                  "type": {
+                    "text": "string[]"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "clearPersistedOrder",
+              "privacy": "public",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_getEffectiveItems",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "FzlCardItem[]"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_reorderCards",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "fromIndex",
+                  "type": {
+                    "text": "number"
+                  }
+                },
+                {
+                  "name": "toIndex",
+                  "type": {
+                    "text": "number"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_updateLayoutClass",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_updateFeedHeight",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_renderToolbar",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_render",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            }
+          ],
+          "events": [
+            {
+              "name": "fzl-card-toggle",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "fzl-filter-change",
+              "type": {
+                "text": "CustomEvent<{ filter: string }>"
+              },
+              "description": "Dispatched when search filter text changes"
+            },
+            {
+              "name": "fzl-sort-change",
+              "type": {
+                "text": "CustomEvent<{ sortBy: string; sortOrder: FzlSortOrder }>"
+              },
+              "description": "Dispatched when sorting criteria changes"
+            },
+            {
+              "name": "fzl-card-click",
+              "type": {
+                "text": "CustomEvent<{ item: FzlCardItem; index: number; originalEvent: MouseEvent }>"
+              },
+              "description": "Dispatched when a card is clicked"
+            },
+            {
+              "name": "fzl-card-action",
+              "type": {
+                "text": "CustomEvent<{ action: string; item: FzlCardItem; index: number; originalEvent: MouseEvent }>"
+              },
+              "description": "Dispatched when card action button is clicked"
+            },
+            {
+              "type": {
+                "text": "CustomEvent<{ items: FzlCardItem[]; orderIds: string[]; fromIndex: number; toIndex: number; item: FzlCardItem }>"
+              },
+              "description": "Dispatched when cards are reordered",
+              "name": "fzl-cards-reorder"
+            },
+            {
+              "type": {
+                "text": "CustomEvent<{ widgetId: string; originalEvent: FocusEvent }>"
+              },
+              "description": "Dispatched when the widget gains focus",
+              "name": "fzl-focus"
+            },
+            {
+              "type": {
+                "text": "CustomEvent<{ widgetId: string; originalEvent: FocusEvent }>"
+              },
+              "description": "Dispatched when the widget loses focus",
+              "name": "fzl-blur"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "items"
+            },
+            {
+              "name": "layout"
+            },
+            {
+              "name": "max-height"
+            },
+            {
+              "name": "sort-by"
+            },
+            {
+              "name": "sort-order"
+            },
+            {
+              "name": "allow-sort"
+            },
+            {
+              "name": "allow-filter"
+            },
+            {
+              "name": "allow-reorder"
+            },
+            {
+              "name": "storage-key"
+            },
+            {
+              "name": "storage-type"
+            },
+            {
+              "name": "empty-text"
+            },
+            {
+              "name": "collapsible-cards"
+            },
+            {
+              "name": "card-body-max-height"
+            }
+          ],
+          "mixins": [
+            {
+              "name": "FzlWidgetMixin",
+              "package": "@fzl/core"
+            }
+          ],
+          "superclass": {
+            "name": "HTMLElement"
+          },
+          "tagName": "fzl-es6-card-list",
+          "customElement": true
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "FzlEs6Card",
+          "declaration": {
+            "name": "FzlEs6Card",
+            "module": "./card.component"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "parseFzlCardItems",
+          "declaration": {
+            "name": "parseFzlCardItems",
+            "module": "src/components/card-list/card-list.component.ts"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "sortFzlCardItems",
+          "declaration": {
+            "name": "sortFzlCardItems",
+            "module": "src/components/card-list/card-list.component.ts"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "filterFzlCardItems",
+          "declaration": {
+            "name": "filterFzlCardItems",
+            "module": "src/components/card-list/card-list.component.ts"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "applyPersistedCardOrder",
+          "declaration": {
+            "name": "applyPersistedCardOrder",
+            "module": "src/components/card-list/card-list.component.ts"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "FzlEs6CardList",
+          "declaration": {
+            "name": "FzlEs6CardList",
+            "module": "src/components/card-list/card-list.component.ts"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "fzl-es6-card-list",
+          "declaration": {
+            "name": "FzlEs6CardList",
+            "module": "src/components/card-list/card-list.component.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/card-list/card.component.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "description": "Pure ES6 Standalone Card Custom Element (`fzl-es6-card`)\nSupports title, subtitle, badge, action button,\ncollapsible accordion variation and scrollable body for long content.",
+          "name": "FzlEs6Card",
+          "cssParts": [
+            {
+              "description": "The card container",
+              "name": "card"
+            },
+            {
+              "description": "The card header",
+              "name": "card-header"
+            },
+            {
+              "description": "The scrollable body",
+              "name": "card-body"
+            },
+            {
+              "description": "The card footer",
+              "name": "card-footer"
+            }
+          ],
+          "members": [
+            {
+              "kind": "field",
+              "name": "_title",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "''"
+            },
+            {
+              "kind": "field",
+              "name": "_subtitle",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "''"
+            },
+            {
+              "kind": "field",
+              "name": "_badge",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "''"
+            },
+            {
+              "kind": "field",
+              "name": "_badgeVariant",
+              "type": {
+                "text": "FzlBadgeVariant"
+              },
+              "privacy": "private",
+              "default": "'default'"
+            },
+            {
+              "kind": "field",
+              "name": "_actionLabel",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "''"
+            },
+            {
+              "kind": "field",
+              "name": "_collapsible",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "false"
+            },
+            {
+              "kind": "field",
+              "name": "_expanded",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "false"
+            },
+            {
+              "kind": "field",
+              "name": "_bodyMaxHeight",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "'180px'"
+            },
+            {
+              "kind": "field",
+              "name": "_root",
+              "type": {
+                "text": "ShadowRoot"
+              },
+              "privacy": "private",
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "_cardEl",
+              "type": {
+                "text": "HTMLElement"
+              },
+              "privacy": "private",
+              "readonly": true,
+              "default": "this._root.querySelector('.fzl-card')"
+            },
+            {
+              "kind": "field",
+              "name": "_titleGroupEl",
+              "type": {
+                "text": "HTMLElement"
+              },
+              "privacy": "private",
+              "readonly": true,
+              "default": "this._root.querySelector('.fzl-card-title-group')"
+            },
+            {
+              "kind": "field",
+              "name": "_chevronEl",
+              "type": {
+                "text": "HTMLElement"
+              },
+              "privacy": "private",
+              "readonly": true,
+              "default": "this._root.querySelector('.fzl-card-accordion-chevron')"
+            },
+            {
+              "kind": "field",
+              "name": "_titleEl",
+              "type": {
+                "text": "HTMLElement"
+              },
+              "privacy": "private",
+              "readonly": true,
+              "default": "this._root.querySelector('.fzl-card-title')"
+            },
+            {
+              "kind": "field",
+              "name": "_subtitleEl",
+              "type": {
+                "text": "HTMLElement"
+              },
+              "privacy": "private",
+              "readonly": true,
+              "default": "this._root.querySelector('.fzl-card-subtitle')"
+            },
+            {
+              "kind": "field",
+              "name": "_badgeEl",
+              "type": {
+                "text": "HTMLElement"
+              },
+              "privacy": "private",
+              "readonly": true,
+              "default": "this._root.querySelector('.fzl-badge')"
+            },
+            {
+              "kind": "field",
+              "name": "_bodyEl",
+              "type": {
+                "text": "HTMLElement"
+              },
+              "privacy": "private",
+              "readonly": true,
+              "default": "this._root.querySelector('.fzl-card-body')"
+            },
+            {
+              "kind": "field",
+              "name": "_actionBtnEl",
+              "type": {
+                "text": "HTMLButtonElement"
+              },
+              "privacy": "private",
+              "readonly": true,
+              "default": "this._root.querySelector('.fzl-card-action-btn')"
+            },
+            {
+              "kind": "field",
+              "name": "title",
+              "type": {
+                "text": "string"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "subtitle",
+              "type": {
+                "text": "string"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "badge",
+              "type": {
+                "text": "string"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "badgeVariant",
+              "type": {
+                "text": "FzlBadgeVariant"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "actionLabel",
+              "type": {
+                "text": "string"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "collapsible",
+              "type": {
+                "text": "boolean"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "expanded",
+              "type": {
+                "text": "boolean"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "bodyMaxHeight",
+              "type": {
+                "text": "string"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "toggle",
+              "privacy": "public",
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "force",
+                  "optional": true,
+                  "type": {
+                    "text": "boolean"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_updateBodyHeight",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_updateCollapsibleState",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            }
+          ],
+          "events": [
+            {
+              "name": "fzl-card-toggle",
+              "type": {
+                "text": "CustomEvent<{ expanded: boolean }>"
+              },
+              "description": "Dispatched when card expansion state toggles"
+            },
+            {
+              "type": {
+                "text": "CustomEvent<{ action: string; originalEvent: MouseEvent }>"
+              },
+              "description": "Dispatched when action button is clicked",
+              "name": "fzl-card-action"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "title"
+            },
+            {
+              "name": "subtitle"
+            },
+            {
+              "name": "badge"
+            },
+            {
+              "name": "badge-variant"
+            },
+            {
+              "name": "action-label"
+            },
+            {
+              "name": "collapsible"
+            },
+            {
+              "name": "expanded"
+            },
+            {
+              "name": "body-max-height"
+            }
+          ],
+          "mixins": [
+            {
+              "name": "FzlWidgetMixin",
+              "package": "@fzl/core"
+            }
+          ],
+          "superclass": {
+            "name": "HTMLElement"
+          },
+          "tagName": "fzl-es6-card",
+          "customElement": true
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "FzlEs6Card",
+          "declaration": {
+            "name": "FzlEs6Card",
+            "module": "src/components/card-list/card.component.ts"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "fzl-es6-card",
+          "declaration": {
+            "name": "FzlEs6Card",
+            "module": "src/components/card-list/card.component.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/crumb/crumb.component.ts",
+      "declarations": [
+        {
+          "kind": "function",
+          "name": "parseFzlCrumbItems",
+          "return": {
+            "type": {
+              "text": "FzlCrumbItem[]"
+            }
+          },
+          "parameters": [
+            {
+              "name": "items",
+              "type": {
+                "text": "FzlCrumbItem[] | string | null | undefined"
+              }
+            },
+            {
+              "name": "pathStr",
+              "optional": true,
+              "type": {
+                "text": "string"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "class",
+          "description": "Pure Vanilla ES6 Breadcrumb (\"Crumb\") Custom Element showing current navigation path\nand providing back navigation to the previous view.",
+          "name": "FzlEs6Crumb",
+          "cssParts": [
+            {
+              "description": "The outer `<nav>` landmark element",
+              "name": "nav"
+            },
+            {
+              "description": "The back navigation `<button>` element",
+              "name": "back-button"
+            },
+            {
+              "description": "The `<ol>` breadcrumb trail list",
+              "name": "list"
+            },
+            {
+              "description": "Each `<li>` breadcrumb item",
+              "name": "item"
+            },
+            {
+              "description": "Interactive `<a>` link for ancestor items",
+              "name": "link"
+            },
+            {
+              "description": "Visual separator `<span>` between items",
+              "name": "separator"
+            },
+            {
+              "description": "The `<span aria-current=\"page\">` active view label",
+              "name": "current"
+            }
+          ],
+          "members": [
+            {
+              "kind": "field",
+              "name": "_navEl",
+              "type": {
+                "text": "HTMLElement"
+              },
+              "privacy": "private",
+              "default": "shadow.querySelector('nav')!"
+            },
+            {
+              "kind": "field",
+              "name": "_backBtnEl",
+              "type": {
+                "text": "HTMLButtonElement"
+              },
+              "privacy": "private",
+              "default": "shadow.querySelector('.back-btn')!"
+            },
+            {
+              "kind": "field",
+              "name": "_backLabelEl",
+              "type": {
+                "text": "HTMLElement"
+              },
+              "privacy": "private",
+              "default": "shadow.querySelector('.back-label')!"
+            },
+            {
+              "kind": "field",
+              "name": "_listEl",
+              "type": {
+                "text": "HTMLOListElement"
+              },
+              "privacy": "private",
+              "default": "shadow.querySelector('ol')!"
+            },
+            {
+              "kind": "field",
+              "name": "_itemsProp",
+              "type": {
+                "text": "FzlCrumbItem[] | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "_keyNav",
+              "type": {
+                "text": "FzlKeyNavController"
+              },
+              "privacy": "private",
+              "default": "new FzlKeyNavController(this, { orientation: 'horizontal', rovingTabIndex: true, getItems: () => Array.from( shadow.querySelectorAll<HTMLElement>( '.back-btn:not([disabled]):not([hidden]), a.crumb-link' ) ), })"
+            },
+            {
+              "kind": "field",
+              "name": "items",
+              "type": {
+                "text": "FzlCrumbItem[]"
+              },
+              "description": "Breadcrumb items array",
+              "default": "[]"
+            },
+            {
+              "kind": "field",
+              "name": "path",
+              "type": {
+                "text": "string"
+              },
+              "description": "Path string shorthand",
+              "default": "''"
+            },
+            {
+              "kind": "field",
+              "name": "separator",
+              "type": {
+                "text": "string"
+              },
+              "description": "Visual separator between breadcrumb items",
+              "default": "'›'"
+            },
+            {
+              "kind": "field",
+              "name": "showBack",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Whether to display the back button",
+              "default": "true"
+            },
+            {
+              "kind": "field",
+              "name": "backDisabled",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Whether the back button is disabled",
+              "default": "false"
+            },
+            {
+              "kind": "field",
+              "name": "backLabel",
+              "type": {
+                "text": "string"
+              },
+              "description": "Label for the back navigation button",
+              "default": "'Voltar'"
+            },
+            {
+              "kind": "field",
+              "name": "backHref",
+              "type": {
+                "text": "string"
+              },
+              "description": "Optional explicit target URL/hash for the back button",
+              "default": "''"
+            },
+            {
+              "kind": "method",
+              "name": "_render",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": {
+                "text": "CustomEvent<{ backHref: string; originalEvent: MouseEvent }>"
+              },
+              "description": "Dispatched when the back button is activated",
+              "name": "fzl-back"
+            },
+            {
+              "type": {
+                "text": "CustomEvent<{ item: FzlCrumbItem; index: number; href?: string; originalEvent: MouseEvent }>"
+              },
+              "description": "Dispatched when a breadcrumb link item is clicked",
+              "name": "fzl-navigate"
+            },
+            {
+              "type": {
+                "text": "CustomEvent<{ widgetId: string; originalEvent: FocusEvent }>"
+              },
+              "description": "Dispatched when the widget gains focus",
+              "name": "fzl-focus"
+            },
+            {
+              "type": {
+                "text": "CustomEvent<{ widgetId: string; originalEvent: FocusEvent }>"
+              },
+              "description": "Dispatched when the widget loses focus",
+              "name": "fzl-blur"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "items",
+              "type": {
+                "text": "string"
+              },
+              "description": "Breadcrumb items JSON string or delimited string",
+              "default": "'[]'"
+            },
+            {
+              "name": "path",
+              "type": {
+                "text": "string"
+              },
+              "description": "Path string shorthand (e.g. \"Início / Config / Backend\")",
+              "default": "''"
+            },
+            {
+              "name": "separator",
+              "type": {
+                "text": "string"
+              },
+              "description": "Visual separator between breadcrumb items",
+              "default": "'›'"
+            },
+            {
+              "name": "show-back",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Whether to display the back button",
+              "default": "true"
+            },
+            {
+              "name": "back-disabled",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Whether the back button is disabled",
+              "default": "false"
+            },
+            {
+              "name": "back-label",
+              "type": {
+                "text": "string"
+              },
+              "description": "Label for the back navigation button",
+              "default": "'Voltar'"
+            },
+            {
+              "name": "back-href",
+              "type": {
+                "text": "string"
+              },
+              "description": "Optional explicit target URL/hash for the back button",
+              "default": "''"
+            },
+            {
+              "name": "aria-label",
+              "type": {
+                "text": "string"
+              },
+              "description": "Accessible label for the `<nav>` landmark",
+              "default": "'Navegação estrutural'"
+            }
+          ],
+          "mixins": [
+            {
+              "name": "FzlWidgetMixin",
+              "package": "@fzl/core"
+            }
+          ],
+          "superclass": {
+            "name": "HTMLElement"
+          },
+          "tagName": "fzl-es6-crumb",
+          "customElement": true
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "parseFzlCrumbItems",
+          "declaration": {
+            "name": "parseFzlCrumbItems",
+            "module": "src/components/crumb/crumb.component.ts"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "FzlEs6Crumb",
+          "declaration": {
+            "name": "FzlEs6Crumb",
+            "module": "src/components/crumb/crumb.component.ts"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "fzl-es6-crumb",
+          "declaration": {
+            "name": "FzlEs6Crumb",
+            "module": "src/components/crumb/crumb.component.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/grid/data-grid.component.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "description": "Vanilla ES6 Data Grid Web Component (`fzl-es6-data-grid`)\nInspired by Dojo `dojox/grid/DataGrid` and `dgrid`.",
+          "name": "FzlEs6DataGrid",
+          "members": [
+            {
+              "kind": "field",
+              "name": "_store",
+              "type": {
+                "text": "FzlStore<any> | undefined"
+              },
+              "privacy": "private"
+            },
+            {
+              "kind": "field",
+              "name": "_columns",
+              "type": {
+                "text": "FzlEs6GridColumn[]"
+              },
+              "privacy": "private",
+              "default": "[]"
+            },
+            {
+              "kind": "field",
+              "name": "_items",
+              "type": {
+                "text": "any[]"
+              },
+              "privacy": "private",
+              "default": "[]"
+            },
+            {
+              "kind": "field",
+              "name": "_selectionMode",
+              "type": {
+                "text": "FzlEs6GridSelectionMode"
+              },
+              "privacy": "private",
+              "default": "'single'"
+            },
+            {
+              "kind": "field",
+              "name": "_selectedId",
+              "type": {
+                "text": "string | number | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "_selectedIds",
+              "type": {
+                "text": "(string | number)[]"
+              },
+              "privacy": "private",
+              "default": "[]"
+            },
+            {
+              "kind": "field",
+              "name": "_searchable",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "true"
+            },
+            {
+              "kind": "field",
+              "name": "_pagination",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "true"
+            },
+            {
+              "kind": "field",
+              "name": "_pageSize",
+              "type": {
+                "text": "number"
+              },
+              "privacy": "private",
+              "default": "10"
+            },
+            {
+              "kind": "field",
+              "name": "_page",
+              "type": {
+                "text": "number"
+              },
+              "privacy": "private",
+              "default": "1"
+            },
+            {
+              "kind": "field",
+              "name": "_pageSizes",
+              "type": {
+                "text": "number[]"
+              },
+              "privacy": "private",
+              "default": "[5, 10, 25, 50, 100]"
+            },
+            {
+              "kind": "field",
+              "name": "_exportable",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "true"
+            },
+            {
+              "kind": "field",
+              "name": "_emptyText",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "'Nenhum registro encontrado.'"
+            },
+            {
+              "kind": "field",
+              "name": "_searchQuery",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "''"
+            },
+            {
+              "kind": "field",
+              "name": "_sortField",
+              "type": {
+                "text": "string | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "_sortDesc",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "false"
+            },
+            {
+              "kind": "field",
+              "name": "_unsubStore",
+              "type": {
+                "text": "() => void | undefined"
+              },
+              "privacy": "private"
+            },
+            {
+              "kind": "field",
+              "name": "_root",
+              "type": {
+                "text": "ShadowRoot"
+              },
+              "privacy": "private"
+            },
+            {
+              "kind": "field",
+              "name": "store",
+              "type": {
+                "text": "FzlStore<any> | undefined"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "columns",
+              "type": {
+                "text": "FzlEs6GridColumn[]"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "structure",
+              "type": {
+                "text": "FzlEs6GridColumn[]"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "items",
+              "type": {
+                "text": "any[]"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "selectionMode",
+              "type": {
+                "text": "FzlEs6GridSelectionMode"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "selectedId",
+              "type": {
+                "text": "string | number | null"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "selectedIds",
+              "type": {
+                "text": "(string | number)[]"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "searchable",
+              "type": {
+                "text": "boolean"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "pagination",
+              "type": {
+                "text": "boolean"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "pageSize",
+              "type": {
+                "text": "number"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "page",
+              "type": {
+                "text": "number"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_bindStore",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_unbindStore",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_getItemId",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "string | number"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "item",
+                  "type": {
+                    "text": "any"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_getAllFilteredItems",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "any[]"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "exportCsv",
+              "return": {
+                "type": {
+                  "text": "string"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "filename",
+                  "default": "'grid-export.csv'",
+                  "type": {
+                    "text": "string"
+                  }
+                }
+              ],
+              "description": "Exports data to CSV and triggers download."
+            },
+            {
+              "kind": "method",
+              "name": "_render",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_attachEventListeners",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "allFiltered",
+                  "type": {
+                    "text": "any[]"
+                  }
+                },
+                {
+                  "name": "pagedItems",
+                  "type": {
+                    "text": "any[]"
+                  }
+                },
+                {
+                  "name": "totalPages",
+                  "type": {
+                    "text": "number"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_toggleMulti",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "id",
+                  "type": {
+                    "text": "string | number"
+                  }
+                },
+                {
+                  "name": "allFiltered",
+                  "type": {
+                    "text": "any[]"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_dispatchSelectionChange",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "allFiltered",
+                  "type": {
+                    "text": "any[]"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_setPage",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "p",
+                  "type": {
+                    "text": "number"
+                  }
+                }
+              ]
+            }
+          ],
+          "events": [
+            {
+              "name": "fzl-grid-select",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "fzl-grid-delete",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "fzl-grid-selection-change",
+              "type": {
+                "text": "CustomEvent"
+              }
+            },
+            {
+              "name": "fzl-grid-page-change",
+              "type": {
+                "text": "CustomEvent"
+              }
+            }
+          ],
+          "attributes": [
+            {
+              "name": "items"
+            },
+            {
+              "name": "columns"
+            },
+            {
+              "name": "structure"
+            },
+            {
+              "name": "selection-mode"
+            },
+            {
+              "name": "selected-id"
+            },
+            {
+              "name": "searchable"
+            },
+            {
+              "name": "pagination"
+            },
+            {
+              "name": "page-size"
+            },
+            {
+              "name": "page"
+            },
+            {
+              "name": "exportable"
+            },
+            {
+              "name": "empty-text"
+            }
+          ],
+          "mixins": [
+            {
+              "name": "FzlWidgetMixin",
+              "package": "@fzl/core"
+            }
+          ],
+          "superclass": {
+            "name": "HTMLElement"
+          },
+          "tagName": "fzl-es6-data-grid",
+          "customElement": true
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "FzlEs6DataGrid",
+          "declaration": {
+            "name": "FzlEs6DataGrid",
+            "module": "src/components/grid/data-grid.component.ts"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "fzl-es6-data-grid",
+          "declaration": {
+            "name": "FzlEs6DataGrid",
+            "module": "src/components/grid/data-grid.component.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/button/button.component.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "description": "Pure Vanilla ES6 Custom Element button with Shadow DOM encapsulation.",
+          "name": "FzlEs6Button",
+          "cssParts": [
+            {
+              "description": "The internal native `<button>` element",
+              "name": "button"
+            }
+          ],
+          "slots": [
+            {
+              "description": "Content to be displayed inside the button",
+              "name": ""
+            }
+          ],
+          "members": [
+            {
+              "kind": "field",
+              "name": "_internals",
+              "type": {
+                "text": "ElementInternals | undefined"
+              },
+              "privacy": "private"
+            },
+            {
+              "kind": "field",
+              "name": "_buttonEl",
+              "type": {
+                "text": "HTMLButtonElement"
+              },
+              "privacy": "private",
+              "default": "shadow.querySelector('button')!"
+            },
+            {
+              "kind": "field",
+              "name": "_typematicCleanup",
+              "type": {
+                "text": "(() => void) | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "_lastTypematicTick",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "false"
+            },
+            {
+              "kind": "field",
+              "name": "formAssociated",
+              "type": {
+                "text": "boolean"
+              },
+              "static": true,
+              "default": "true"
+            },
+            {
+              "kind": "field",
+              "name": "variant",
+              "type": {
+                "text": "'primary' | 'secondary' | 'danger'"
+              },
+              "description": "Visual appearance variant",
+              "default": "'primary'"
+            },
+            {
+              "kind": "field",
+              "name": "size",
+              "type": {
+                "text": "'sm' | 'md' | 'lg'"
+              },
+              "description": "Size scale of the button",
+              "default": "'md'"
+            },
+            {
+              "kind": "field",
+              "name": "disabled",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Whether the button is disabled",
+              "default": "false"
+            },
+            {
+              "kind": "field",
+              "name": "type",
+              "type": {
+                "text": "'button' | 'submit' | 'reset'"
+              },
+              "description": "Form button behavior",
+              "default": "'button'"
+            },
+            {
+              "kind": "field",
+              "name": "typematic",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Enables typematic repeat firing of `fzl-click` while held down",
+              "default": "false"
+            },
+            {
+              "kind": "method",
+              "name": "_clearTypematic",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_syncTypematic",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_render",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            }
+          ],
+          "events": [
+            {
+              "type": {
+                "text": "CustomEvent<{ originalEvent: MouseEvent | KeyboardEvent; repeatCount?: number }>"
+              },
+              "description": "Dispatched when the button is activated",
+              "name": "fzl-click"
+            },
+            {
+              "type": {
+                "text": "CustomEvent<{ widgetId: string; originalEvent: FocusEvent }>"
+              },
+              "description": "Dispatched when the widget gains focus",
+              "name": "fzl-focus"
+            },
+            {
+              "type": {
+                "text": "CustomEvent<{ widgetId: string; originalEvent: FocusEvent }>"
+              },
+              "description": "Dispatched when the widget loses focus",
+              "name": "fzl-blur"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "variant",
+              "type": {
+                "text": "'primary' | 'secondary' | 'danger'"
+              },
+              "description": "Visual appearance variant",
+              "default": "'primary'"
+            },
+            {
+              "name": "size",
+              "type": {
+                "text": "'sm' | 'md' | 'lg'"
+              },
+              "description": "Size scale of the button",
+              "default": "'md'"
+            },
+            {
+              "name": "disabled",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Whether the button is disabled",
+              "default": "false"
+            },
+            {
+              "name": "type",
+              "type": {
+                "text": "'button' | 'submit' | 'reset'"
+              },
+              "description": "Form button behavior",
+              "default": "'button'"
+            },
+            {
+              "name": "typematic",
+              "type": {
+                "text": "boolean"
+              },
+              "description": "Enables typematic repeat firing of `fzl-click` while held down",
+              "default": "false"
+            }
+          ],
+          "mixins": [
+            {
+              "name": "FzlWidgetMixin",
+              "package": "@fzl/core"
+            }
+          ],
+          "superclass": {
+            "name": "HTMLElement"
+          },
+          "tagName": "fzl-es6-button",
+          "customElement": true
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "FzlEs6Button",
+          "declaration": {
+            "name": "FzlEs6Button",
+            "module": "src/components/button/button.component.ts"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "fzl-es6-button",
+          "declaration": {
+            "name": "FzlEs6Button",
+            "module": "src/components/button/button.component.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "src/components/availability-grid/availability-grid.component.ts",
+      "declarations": [
+        {
+          "kind": "variable",
+          "name": "DEFAULT_AVAILABILITY_DAYS",
+          "type": {
+            "text": "FzlAvailabilityDay[]"
+          },
+          "default": "[ { id: 'mon', label: 'Segunda-feira', shortLabel: 'Seg' }, { id: 'tue', label: 'Terça-feira', shortLabel: 'Ter' }, { id: 'wed', label: 'Quarta-feira', shortLabel: 'Qua' }, { id: 'thu', label: 'Quinta-feira', shortLabel: 'Qui' }, { id: 'fri', label: 'Sexta-feira', shortLabel: 'Sex' }, { id: 'sat', label: 'Sábado', shortLabel: 'Sáb', weekend: true }, { id: 'sun', label: 'Domingo', shortLabel: 'Dom', weekend: true }, ]"
+        },
+        {
+          "kind": "variable",
+          "name": "DEFAULT_AVAILABILITY_SLOTS",
+          "type": {
+            "text": "FzlAvailabilitySlot[]"
+          },
+          "default": "[ { id: '07:00', label: '07:00 – 08:00', period: 'morning' }, { id: '08:00', label: '08:00 – 09:00', period: 'morning' }, { id: '09:00', label: '09:00 – 10:00', period: 'morning' }, { id: '10:00', label: '10:00 – 11:00', period: 'morning' }, { id: '11:00', label: '11:00 – 12:00', period: 'morning' }, { id: '12:00', label: '12:00 – 13:00', period: 'afternoon' }, { id: '13:00', label: '13:00 – 14:00', period: 'afternoon' }, { id: '14:00', label: '14:00 – 15:00', period: 'afternoon' }, { id: '15:00', label: '15:00 – 16:00', period: 'afternoon' }, { id: '16:00', label: '16:00 – 17:00', period: 'afternoon' }, { id: '17:00', label: '17:00 – 18:00', period: 'afternoon' }, { id: '18:00', label: '18:00 – 19:00', period: 'evening' }, { id: '19:00', label: '19:00 – 20:00', period: 'evening' }, { id: '20:00', label: '20:00 – 21:00', period: 'evening' }, { id: '21:00', label: '21:00 – 22:00', period: 'evening' }, ]"
+        },
+        {
+          "kind": "function",
+          "name": "parseFzlAvailabilityDays",
+          "return": {
+            "type": {
+              "text": "FzlAvailabilityDay[]"
+            }
+          },
+          "parameters": [
+            {
+              "name": "days",
+              "type": {
+                "text": "FzlAvailabilityDay[] | string | null | undefined"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "function",
+          "name": "parseFzlAvailabilitySlots",
+          "return": {
+            "type": {
+              "text": "FzlAvailabilitySlot[]"
+            }
+          },
+          "parameters": [
+            {
+              "name": "slots",
+              "type": {
+                "text": "FzlAvailabilitySlot[] | string | null | undefined"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "function",
+          "name": "parseFzlAvailabilityMap",
+          "return": {
+            "type": {
+              "text": "FzlAvailabilityMap"
+            }
+          },
+          "parameters": [
+            {
+              "name": "value",
+              "type": {
+                "text": "FzlAvailabilityMap | string | null | undefined"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "function",
+          "name": "parseFzlHeatmapData",
+          "return": {
+            "type": {
+              "text": "FzlHeatmapData"
+            }
+          },
+          "parameters": [
+            {
+              "name": "data",
+              "type": {
+                "text": "FzlHeatmapData | string | null | undefined"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "class",
+          "description": "Pure ES6 Custom Element (`fzl-es6-availability-grid`)\nWeekly availability grid supporting edit, readonly, and heatmap modes.",
+          "name": "FzlEs6AvailabilityGrid",
+          "cssParts": [
+            {
+              "description": "Outer wrapper container",
+              "name": "container"
+            },
+            {
+              "description": "Top brush & quick actions toolbar",
+              "name": "toolbar"
+            },
+            {
+              "description": "Heatmap legend bar",
+              "name": "legend"
+            },
+            {
+              "description": "Horizontal scroll container for the grid",
+              "name": "grid-wrapper"
+            },
+            {
+              "description": "The availability grid table element",
+              "name": "grid"
+            },
+            {
+              "description": "Day column header cell",
+              "name": "header-cell"
+            },
+            {
+              "description": "Sticky time slot row header cell",
+              "name": "slot-cell"
+            },
+            {
+              "description": "Individual availability slot cell",
+              "name": "cell"
+            },
+            {
+              "description": "Footer summary bar",
+              "name": "summary"
+            }
+          ],
+          "members": [
+            {
+              "kind": "field",
+              "name": "_mode",
+              "type": {
+                "text": "FzlAvailabilityMode"
+              },
+              "privacy": "private",
+              "default": "'edit'"
+            },
+            {
+              "kind": "field",
+              "name": "_days",
+              "type": {
+                "text": "FzlAvailabilityDay[]"
+              },
+              "privacy": "private",
+              "default": "[ { id: 'mon', label: 'Segunda-feira', shortLabel: 'Seg' }, { id: 'tue', label: 'Terça-feira', shortLabel: 'Ter' }, { id: 'wed', label: 'Quarta-feira', shortLabel: 'Qua' }, { id: 'thu', label: 'Quinta-feira', shortLabel: 'Qui' }, { id: 'fri', label: 'Sexta-feira', shortLabel: 'Sex' }, { id: 'sat', label: 'Sábado', shortLabel: 'Sáb', weekend: true }, { id: 'sun', label: 'Domingo', shortLabel: 'Dom', weekend: true }, ]"
+            },
+            {
+              "kind": "field",
+              "name": "_slots",
+              "type": {
+                "text": "FzlAvailabilitySlot[]"
+              },
+              "privacy": "private",
+              "default": "[ { id: '07:00', label: '07:00 – 08:00', period: 'morning' }, { id: '08:00', label: '08:00 – 09:00', period: 'morning' }, { id: '09:00', label: '09:00 – 10:00', period: 'morning' }, { id: '10:00', label: '10:00 – 11:00', period: 'morning' }, { id: '11:00', label: '11:00 – 12:00', period: 'morning' }, { id: '12:00', label: '12:00 – 13:00', period: 'afternoon' }, { id: '13:00', label: '13:00 – 14:00', period: 'afternoon' }, { id: '14:00', label: '14:00 – 15:00', period: 'afternoon' }, { id: '15:00', label: '15:00 – 16:00', period: 'afternoon' }, { id: '16:00', label: '16:00 – 17:00', period: 'afternoon' }, { id: '17:00', label: '17:00 – 18:00', period: 'afternoon' }, { id: '18:00', label: '18:00 – 19:00', period: 'evening' }, { id: '19:00', label: '19:00 – 20:00', period: 'evening' }, { id: '20:00', label: '20:00 – 21:00', period: 'evening' }, { id: '21:00', label: '21:00 – 22:00', period: 'evening' }, ]"
+            },
+            {
+              "kind": "field",
+              "name": "_value",
+              "type": {
+                "text": "FzlAvailabilityMap"
+              },
+              "privacy": "private",
+              "default": "{}"
+            },
+            {
+              "kind": "field",
+              "name": "_heatmapData",
+              "type": {
+                "text": "FzlHeatmapData"
+              },
+              "privacy": "private",
+              "default": "{}"
+            },
+            {
+              "kind": "field",
+              "name": "_activeState",
+              "type": {
+                "text": "FzlAvailabilityState"
+              },
+              "privacy": "private",
+              "default": "'available'"
+            },
+            {
+              "kind": "field",
+              "name": "_showQuickActions",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "true"
+            },
+            {
+              "kind": "field",
+              "name": "_includeWeekend",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "true"
+            },
+            {
+              "kind": "field",
+              "name": "_selectedKey",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "''"
+            },
+            {
+              "kind": "field",
+              "name": "_isPainting",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "false"
+            },
+            {
+              "kind": "field",
+              "name": "_paintTargetState",
+              "type": {
+                "text": "FzlAvailabilityState"
+              },
+              "privacy": "private",
+              "default": "'available'"
+            },
+            {
+              "kind": "field",
+              "name": "_root",
+              "type": {
+                "text": "ShadowRoot"
+              },
+              "privacy": "private",
+              "readonly": true
+            },
+            {
+              "kind": "field",
+              "name": "_containerEl",
+              "type": {
+                "text": "HTMLDivElement"
+              },
+              "privacy": "private",
+              "readonly": true,
+              "default": "this._root.querySelector('.fzl-avail-container')"
+            },
+            {
+              "kind": "field",
+              "name": "_boundPointerUp",
+              "privacy": "private"
+            },
+            {
+              "kind": "field",
+              "name": "mode",
+              "type": {
+                "text": "FzlAvailabilityMode"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "days",
+              "type": {
+                "text": "FzlAvailabilityDay[] | string"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "slots",
+              "type": {
+                "text": "FzlAvailabilitySlot[] | string"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "value",
+              "type": {
+                "text": "FzlAvailabilityMap | string"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "heatmapData",
+              "type": {
+                "text": "FzlHeatmapData | string"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "activeState",
+              "type": {
+                "text": "FzlAvailabilityState"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "showQuickActions",
+              "type": {
+                "text": "boolean"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "includeWeekend",
+              "type": {
+                "text": "boolean"
+              }
+            },
+            {
+              "kind": "field",
+              "name": "selectedKey",
+              "type": {
+                "text": "string"
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_getVisibleDays",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "FzlAvailabilityDay[]"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_commitValue",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "nextMap",
+                  "type": {
+                    "text": "FzlAvailabilityMap"
+                  }
+                },
+                {
+                  "name": "changedKeys",
+                  "type": {
+                    "text": "string[]"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_applyKeysState",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "keys",
+                  "type": {
+                    "text": "string[]"
+                  }
+                },
+                {
+                  "name": "targetState",
+                  "type": {
+                    "text": "FzlAvailabilityState"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_toggleGroupKeys",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "keys",
+                  "type": {
+                    "text": "string[]"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_getHeatmapLevel",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "number"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "count",
+                  "type": {
+                    "text": "number"
+                  }
+                },
+                {
+                  "name": "maxTotal",
+                  "type": {
+                    "text": "number"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_getPeriodIcon",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "string"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "period",
+                  "optional": true,
+                  "type": {
+                    "text": "FzlAvailabilityPeriod"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_render",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            }
+          ],
+          "events": [
+            {
+              "name": "fzl-availability-change",
+              "type": {
+                "text": "CustomEvent<{ value: FzlAvailabilityMap; changedKeys: string[]; activeState: FzlAvailabilityState }>"
+              },
+              "description": "Dispatched when availability map changes in edit mode"
+            },
+            {
+              "name": "fzl-cell-select",
+              "type": {
+                "text": "CustomEvent<{ key: string; dayId: string; slotId: string; day: FzlAvailabilityDay; slot: FzlAvailabilitySlot; state: FzlAvailabilityState; heatmap?: FzlHeatmapCell; originalEvent: Event }>"
+              },
+              "description": "Dispatched when a grid cell is clicked/selected"
+            }
+          ],
+          "attributes": [
+            {
+              "name": "mode"
+            },
+            {
+              "name": "days"
+            },
+            {
+              "name": "slots"
+            },
+            {
+              "name": "value"
+            },
+            {
+              "name": "heatmap-data"
+            },
+            {
+              "name": "active-state"
+            },
+            {
+              "name": "show-quick-actions"
+            },
+            {
+              "name": "include-weekend"
+            },
+            {
+              "name": "selected-key"
+            }
+          ],
+          "superclass": {
+            "name": "HTMLElement"
+          },
+          "tagName": "fzl-es6-availability-grid",
+          "customElement": true
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "DEFAULT_AVAILABILITY_DAYS",
+          "declaration": {
+            "name": "DEFAULT_AVAILABILITY_DAYS",
+            "module": "src/components/availability-grid/availability-grid.component.ts"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "DEFAULT_AVAILABILITY_SLOTS",
+          "declaration": {
+            "name": "DEFAULT_AVAILABILITY_SLOTS",
+            "module": "src/components/availability-grid/availability-grid.component.ts"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "parseFzlAvailabilityDays",
+          "declaration": {
+            "name": "parseFzlAvailabilityDays",
+            "module": "src/components/availability-grid/availability-grid.component.ts"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "parseFzlAvailabilitySlots",
+          "declaration": {
+            "name": "parseFzlAvailabilitySlots",
+            "module": "src/components/availability-grid/availability-grid.component.ts"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "parseFzlAvailabilityMap",
+          "declaration": {
+            "name": "parseFzlAvailabilityMap",
+            "module": "src/components/availability-grid/availability-grid.component.ts"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "parseFzlHeatmapData",
+          "declaration": {
+            "name": "parseFzlHeatmapData",
+            "module": "src/components/availability-grid/availability-grid.component.ts"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "FzlEs6AvailabilityGrid",
+          "declaration": {
+            "name": "FzlEs6AvailabilityGrid",
+            "module": "src/components/availability-grid/availability-grid.component.ts"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "fzl-es6-availability-grid",
+          "declaration": {
+            "name": "FzlEs6AvailabilityGrid",
+            "module": "src/components/availability-grid/availability-grid.component.ts"
+          }
+        }
+      ]
+    }
+  ]
+}

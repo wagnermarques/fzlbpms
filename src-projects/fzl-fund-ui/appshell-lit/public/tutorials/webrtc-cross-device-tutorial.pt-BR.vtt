@@ -1,0 +1,29 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:28.223
+Alice no Notebook (Wi-Fi) e Bruno no Celular (4G/5G) usam STUN para descobrir seus endereços e abrem uma conexão P2P criptografada.
+
+2
+00:00:28.223 --> 00:00:46.983
+Abra #/config/webrtc nos dois aparelhos para testar câmera, microfone, conectividade STUN/ICE e manter a tela ativa automaticamente.
+
+3
+00:00:46.983 --> 00:01:09.116
+No Notebook, Alice escolhe Convite Serverless, clica em Gerar Código de Convite, copia o token/link e envia para o Bruno.
+
+4
+00:01:09.116 --> 00:01:27.982
+No Celular, Bruno cola o convite na Etapa 2, toca em Aceitar Convite e Gerar Resposta, copia a resposta e envia de volta para a Alice.
+
+5
+00:01:27.982 --> 00:01:49.085
+Alice cola a resposta na Etapa 3 e clica em Conectar P2P. Os dois aparelhos entram ao vivo com vídeo, tela, chat e envio de arquivos!
+
+6
+00:01:49.085 --> 00:02:09.889
+Para conexão automática em 1 clique, informe um servidor wss://, escolha Servidor WebSocket, digite a mesma sala e clique em Entrar na Sala.
+
+7
+00:02:09.889 --> 00:02:26.875
+Use #/config/webrtc para configurar, #/componentes/webrtc-call para áudio/vídeo e #/componentes/webrtc-data-channel para dados P2P.

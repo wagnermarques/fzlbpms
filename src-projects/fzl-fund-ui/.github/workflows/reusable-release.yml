@@ -1,0 +1,226 @@
+# ==============================================================================
+# REUSABLE PIPELINE — SEMANTIC RELEASE, BRANCH & GITHUB RELEASE
+# ==============================================================================
+# Can be called directly from `fzl-fund-ui` AND from any consumer application
+# repository built on top of `fzl-fund-appshell--lit`:
+#
+#   uses: wagnermarques/fzl-fund-ui/.github/workflows/reusable-release.yml@main
+# ==============================================================================
+name: Reusable Semantic Release
+
+on:
+  workflow_call:
+    inputs:
+      bump:
+        description: 'Semantic increment (patch | minor | major) or explicit version (vX.Y.Z)'
+        required: true
+        type: string
+      source_branch:
+        description: 'Source development branch to cut the release from'
+        required: false
+        default: 'main'
+        type: string
+      release_branch:
+        description: 'Rolling stable branch name (empty or create_release_branch=false skips)'
+        required: false
+        default: 'release'
+        type: string
+      create_release_branch:
+        description: 'Update rolling stable release branch'
+        required: false
+        default: true
+        type: boolean
+      create_version_branch:
+        description: 'Also create a dedicated version branch (e.g. release-0.2.0)'
+        required: false
+        default: true
+        type: boolean
+      version_branch_prefix:
+        description: 'Prefix for dedicated version branches'
+        required: false
+        default: 'release-'
+        type: string
+      create_github_release:
+        description: 'Create a GitHub Release for vX.Y.Z with generated changelog notes'
+        required: false
+        default: true
+        type: boolean
+      sync_workspaces:
+        description: 'Also bump version across npm workspace package.json files'
+        required: false
+        default: false
+        type: boolean
+      dry_run:
+        description: 'Preview resolved version, branches and changelog without pushing'
+        required: false
+        default: false
+        type: boolean
+      node_version:
+        description: 'Node.js version'
+        required: false
+        default: '22'
+        type: string
+      working_directory:
+        description: 'Repository subdirectory where package.json lives'
+        required: false
+        default: '.'
+        type: string
+      install_command:
+        description: 'Dependency install command (set empty to skip)'
+        required: false
+        default: 'npm ci'
+        type: string
+      build_command:
+        description: 'Build verification command before releasing (set empty to skip)'
+        required: false
+        default: 'npm run build'
+        type: string
+      test_command:
+        description: 'Test verification command before releasing (set empty to skip)'
+        required: false
+        default: 'npm test --if-present'
+        type: string
+      release_script_ref:
+        description: 'Ref in wagnermarques/fzl-fund-ui for release.mjs fallback'
+        required: false
+        default: 'main'
+        type: string
+    outputs:
+      version:
+        description: 'Resolved semantic version (X.Y.Z)'
+        value: ${{ jobs.release.outputs.version }}
+      tag:
+        description: 'Created git tag (vX.Y.Z)'
+        value: ${{ jobs.release.outputs.tag }}
+      release_branch:
+        description: 'Rolling release branch updated'
+        value: ${{ jobs.release.outputs.release_branch }}
+      version_branch:
+        description: 'Dedicated version branch created'
+        value: ${{ jobs.release.outputs.version_branch }}
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.run_release.outputs.version }}
+      tag: ${{ steps.run_release.outputs.tag }}
+      release_branch: ${{ steps.run_release.outputs.release_branch }}
+      version_branch: ${{ steps.run_release.outputs.version_branch }}
+    steps:
+      - name: Checkout caller repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_branch }}
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: ${{ hashFiles(format('{0}/package-lock.json', inputs.working_directory)) != '' && 'npm' || '' }}
+          cache-dependency-path: ${{ format('{0}/package-lock.json', inputs.working_directory) }}
+
+      - name: Install dependencies
+        if: inputs.install_command != ''
+        working-directory: ${{ inputs.working_directory }}
+        run: ${{ inputs.install_command }}
+
+      - name: Build project
+        if: inputs.build_command != ''
+        working-directory: ${{ inputs.working_directory }}
+        run: ${{ inputs.build_command }}
+
+      - name: Test project
+        if: inputs.test_command != ''
+        working-directory: ${{ inputs.working_directory }}
+        run: ${{ inputs.test_command }}
+
+      - name: Resolve release automation script
+        id: resolve_script
+        shell: bash
+        run: |
+          if [ -f "appshell-lit/scripts/release.mjs" ]; then
+            echo "script=$PWD/appshell-lit/scripts/release.mjs" >> "$GITHUB_OUTPUT"
+          elif [ -f "${{ inputs.working_directory }}/node_modules/fzl-fund-appshell--lit/scripts/release.mjs" ]; then
+            echo "script=$PWD/${{ inputs.working_directory }}/node_modules/fzl-fund-appshell--lit/scripts/release.mjs" >> "$GITHUB_OUTPUT"
+          elif [ -f "node_modules/fzl-fund-appshell--lit/scripts/release.mjs" ]; then
+            echo "script=$PWD/node_modules/fzl-fund-appshell--lit/scripts/release.mjs" >> "$GITHUB_OUTPUT"
+          else
+            echo "script=$RUNNER_TEMP/appshell-release.mjs" >> "$GITHUB_OUTPUT"
+            echo "needs_fetch=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download release CLI fallback (for external consumer repos)
+        if: steps.resolve_script.outputs.needs_fetch == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api \
+            -H "Accept: application/vnd.github.raw+json" \
+            "repos/wagnermarques/fzl-fund-ui/contents/appshell-lit/scripts/release.mjs?ref=${{ inputs.release_script_ref }}" \
+            > "$RUNNER_TEMP/appshell-release.mjs"
+
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Create semantic release, branches and tag
+        id: run_release
+        run: |
+          ARGS=("${{ inputs.bump }}" "--cwd" "${{ inputs.working_directory }}" "--source" "${{ inputs.source_branch }}" "--github-output" "--notes-file" "$RUNNER_TEMP/release-notes.md")
+
+          if [ "${{ inputs.sync_workspaces }}" = "true" ]; then
+            ARGS+=("--sync-workspaces")
+          fi
+          if [ "${{ inputs.create_release_branch }}" = "true" ] && [ -n "${{ inputs.release_branch }}" ]; then
+            ARGS+=("--branch" "${{ inputs.release_branch }}")
+          else
+            ARGS+=("--no-branch")
+          fi
+          if [ "${{ inputs.create_version_branch }}" = "true" ]; then
+            ARGS+=("--version-branch" "--version-branch-prefix" "${{ inputs.version_branch_prefix }}")
+          fi
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS+=("--dry-run")
+          else
+            ARGS+=("--push")
+          fi
+
+          node "${{ steps.resolve_script.outputs.script }}" "${ARGS[@]}"
+
+      - name: Create GitHub Release
+        if: inputs.dry_run == false && inputs.create_github_release == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.run_release.outputs.tag }}"
+          gh release create "$TAG" \
+            --title "$TAG" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            --verify-tag
+
+      - name: Write job summary
+        if: always()
+        run: |
+          {
+            echo "### Release Summary (${{ inputs.dry_run && 'Dry Run' || 'Published' }})"
+            echo "- **Version:** \`${{ steps.run_release.outputs.version }}\`"
+            echo "- **Tag:** \`${{ steps.run_release.outputs.tag }}\`"
+            echo "- **Source Branch:** \`${{ inputs.source_branch }}\`"
+            if [ -n "${{ steps.run_release.outputs.release_branch }}" ]; then
+              echo "- **Rolling Branch:** \`${{ steps.run_release.outputs.release_branch }}\`"
+            fi
+            if [ -n "${{ steps.run_release.outputs.version_branch }}" ]; then
+              echo "- **Version Branch:** \`${{ steps.run_release.outputs.version_branch }}\`"
+            fi
+            echo ""
+            if [ -f "$RUNNER_TEMP/release-notes.md" ]; then
+              cat "$RUNNER_TEMP/release-notes.md"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

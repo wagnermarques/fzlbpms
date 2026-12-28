@@ -1,0 +1,29 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:28.223
+Alice on a Laptop (Wi-Fi) and Bruno on a Phone (4G/5G) use STUN to discover addresses, then open a direct encrypted P2P link.
+
+2
+00:00:28.223 --> 00:00:46.983
+Open #/config/webrtc on both devices to check camera/mic levels, test STUN/ICE connectivity, and keep screens awake automatically.
+
+3
+00:00:46.983 --> 00:01:09.116
+On her Laptop, Alice chooses Convite Serverless, clicks Gerar Código de Convite, copies the token/link, and sends it to Bruno.
+
+4
+00:01:09.116 --> 00:01:27.982
+On his Smartphone, Bruno pastes the invite into Step 2, taps Aceitar Convite & Gerar Resposta, and sends the answer back to Alice.
+
+5
+00:01:27.982 --> 00:01:49.085
+Alice pastes Bruno's answer in Step 3 and clicks Conectar P2P. Both devices go live with video, screen share, chat, and file transfer!
+
+6
+00:01:49.085 --> 00:02:09.889
+For instant one-click joins, set a wss:// signaling server, pick Servidor WebSocket, type the same room name, and click Entrar na Sala.
+
+7
+00:02:09.889 --> 00:02:26.875
+Use #/config/webrtc for device setup, #/componentes/webrtc-call for video & screen share, and #/componentes/webrtc-data-channel for P2P files.

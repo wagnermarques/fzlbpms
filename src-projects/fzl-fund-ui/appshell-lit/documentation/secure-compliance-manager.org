@@ -1,0 +1,138 @@
+#+TITLE: Gestor de Segurança, Privacidade & Conformidade Normativa (Secure Compliance Manager)
+#+AUTHOR: FzlSoft
+#+LANGUAGE: pt-BR
+#+DATE: [2026-12-10 qui]
+#+STARTUP: content
+#+OPTIONS: toc:2 num:2
+
+Documento de arquitetura, planejamento e acompanhamento de tarefas para a
+seção de documentação normativa em português no =appshell= e para a
+infraestrutura reutilizável de verificação e testes de conformidade nos
+aplicativos consumidores (=fzl-caqdas=, =tasktodayapp=, aplicações financeiras,
+de saúde e setor público).
+
+* Visão Geral & Objetivos
+
+** Problema
+
+Aplicativos construídos sobre o =fzl-fund-appshell--lit= precisam atender a
+múltiplas normas e regulações técnicas, de privacidade, resiliência e
+acessibilidade — e frequentemente não têm uma visão única de:
+
+1. *Quais padrões e regulações existem e onde consultar suas fontes oficiais;*
+2. *Quais controles já são garantidos pela casca (=appshell=) e quais dependem do código ou backend do app consumidor;*
+3. *Quanto (%) das normas aplicáveis ao seu domínio o app já atende, tanto em painel interativo quanto em testes automatizados de CI (=vitest=).*
+
+** Solução em Duas Camadas
+
+1. *Central Documental em Português no Appshell (=#/conformidade=):* seção
+   organizada em 4 pilares temáticos com resumo prático, links oficiais,
+   indicação de acesso público ou norma proprietária (ISO/IEC) e painel de
+   auditoria ao vivo.
+2. *Infraestrutura Reutilizável (=complianceService= + probes + helper Vitest):*
+   - Catálogo declarativo de normas, controles e perfis setoriais (=COMPLIANCE_STANDARDS=, =COMPLIANCE_PROFILES=);
+   - Configuração /opt-in/ em =createAppShell({ compliance })= e =appshell.config.js=;
+   - Probes automáticos nativos do appshell (HTTPS/Secure Context, CSP, higiene de =localStorage=/=sessionStorage=, gate de consentimento LGPD/GA4, postura de autenticação, WebRTC DTLS, SBOM/auditoria de dependências, baseline WCAG/LBI/e-MAG, i18n, resiliência de rede);
+   - Registro de verificações personalizadas e atestações organizacionais (=registerCheck=, =setAttestation=);
+   - Helper =evaluateAppCompliance= para os testes unitários (=npm test= / CI) dos apps consumidores.
+
+** Limite Técnico Honesto (Frontend vs Backend / Organização)
+
+Um aplicativo web no navegador consegue provar controles de cliente, transporte
+observável, consentimento, higiene de armazenamento local, acessibilidade DOM e
+metadados de build/SBOM, mas *não* substitui auditoria de backend, criptografia em
+repouso no servidor ou governança institucional (ex.: =ISO/IEC 27001=, =SOC 2=,
+=CMN 4.893=, =HIPAA=). Por isso, todo controle distingue explicitamente:
+
+- *=automated= (Runtime / Build / Vitest):* verificado por código real no app ou no pipeline;
+- *=attestation= (Evidência declarada):* registrado com responsável, data e referência de evidência/política;
+- *=N/A= (Não aplicável ao perfil):* excluído do denominador da pontuação conforme o perfil do app (ex.: app de pesquisa acadêmica não é penalizado por =PCI DSS= ou =HIPAA=).
+
+* Os 4 Pilares & Fontes Oficiais de Referência
+
+Observação geral: as normas da família *ISO/IEC* são proprietárias e seus links
+direcionam ao catálogo oficial da ISO para consulta de escopo e aquisição; os
+textos legais brasileiros e europeus, frameworks do NIST/OWASP e diretrizes da
+W3C/e-MAG têm acesso público gratuito.
+
+** 1. Padrões Técnicos de Desenvolvimento Seguro
+
+| Norma / Framework | Escopo | Acesso | Referência Oficial |
+|-------------------+--------+--------+--------------------|
+| OWASP Top 10 | Riscos mais críticos em aplicações web | Público | [[https://owasp.org/www-project-top-ten/]] |
+| OWASP ASVS | Requisitos verificáveis de segurança em aplicações (L1/L2/L3) | Público | [[https://owasp.org/www-project-application-security-verification-standard/]] |
+| NIST SSDF (SP 800-218) | Práticas de desenvolvimento seguro ao longo do SDLC | Público | [[https://csrc.nist.gov/pubs/sp/800/218/final]] |
+| ISO/IEC 27034 | Segurança de Aplicações (processos, ASFs e garantia) | Proprietário | [[https://www.iso.org/standard/44378.html]] |
+| ISO/IEC 19249 | Princípios arquiteturais e de design seguro | Proprietário | [[https://www.iso.org/standard/64120.html]] |
+
+** 2. Regulações de Privacidade e Proteção de Dados
+
+| Norma / Regulação | Escopo | Acesso | Referência Oficial |
+|-------------------+--------+--------+--------------------|
+| LGPD (Lei nº 13.709/2018) | Tratamento de dados pessoais, consentimento, direitos do titular e segurança | Público | [[https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm]] |
+| Resolução CD/ANPD nº 15/2024 | Regulamento de comunicação de incidentes de segurança com dados pessoais | Público | [[https://www.gov.br/anpd/pt-br/assuntos/noticias/anpd-publica-regulamento-de-comunicacao-de-incidentes-de-seguranca]] |
+| GDPR (Reg. UE 2016/679) | Proteção de dados e privacidade na União Europeia | Público | [[https://eur-lex.europa.eu/eli/reg/2016/679/oj]] |
+
+** 3. Regulações de Produto, Resiliência e Governança
+
+| Norma / Regulação | Escopo | Acesso | Referência Oficial |
+|-------------------+--------+--------+--------------------|
+| ISO/IEC 27001 | Sistema de Gestão de Segurança da Informação (SGSI) | Proprietário | [[https://www.iso.org/standard/27001]] |
+| ISO/IEC 27002 | Controles de segurança da informação | Proprietário | [[https://www.iso.org/standard/75652.html]] |
+| SOC 2 (AICPA TSC) | Critérios de Serviços de Confiança (Segurança, Disponibilidade, Privacidade) | Público (visão geral) | [[https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2]] |
+| EU Cyber Resilience Act — CRA | Requisitos de cibersegurança para produtos digitais na UE (Reg. 2024/2847) | Público | [[https://eur-lex.europa.eu/eli/reg/2024/2847/oj]] |
+| CRA — Comissão Europeia | Guia institucional da Comissão Europeia sobre o CRA | Público | [[https://digital-strategy.ec.europa.eu/en/policies/cyber-resilience-act]] |
+| Diretiva NIS2 (2022/2555) | Resiliência e gestão de riscos cibernéticos para entidades essenciais/importantes | Público | [[https://eur-lex.europa.eu/eli/dir/2022/2555/oj]] |
+| Regulamento DORA (2022/2554) | Resiliência operacional digital no setor financeiro europeu | Público | [[https://eur-lex.europa.eu/eli/reg/2022/2554/oj]] |
+
+** 4. Regulações Setoriais e de Acessibilidade
+
+| Norma / Regulação | Setor / Escopo | Acesso | Referência Oficial |
+|-------------------+----------------+--------+--------------------|
+| PCI DSS | Pagamentos com cartão | Público | [[https://www.pcisecuritystandards.org/standards/pci-dss/]] |
+| Resolução CMN nº 4.893/2021 | Segurança cibernética e computação em nuvem (BCB) | Público | [[https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?tipo=Resolu%C3%A7%C3%A3o%20CMN&numero=4893]] |
+| Resolução CVM nº 35/2021 | Intermediação, custódia e controles no mercado de valores mobiliários | Público | [[https://conteudo.cvm.gov.br/legislacao/resolucoes/resol035.html]] |
+| HIPAA | Proteção de dados de saúde (EUA) | Público | [[https://www.hhs.gov/hipaa/index.html]] |
+| SBIS S-RES | Certificação de Registro Eletrônico de Saúde no Brasil | Público | [[https://sbis.org.br/certificacao/]] |
+| WCAG 2.2 | Diretrizes de Acessibilidade para Conteúdo Web (W3C) | Público | [[https://www.w3.org/TR/WCAG22/]] |
+| LBI (Lei nº 13.146/2015, Art. 63) | Obrigatoriedade de acessibilidade digital no Brasil | Público | [[https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13146.htm]] |
+| e-MAG | Modelo de Acessibilidade em Governo Eletrônico | Público | [[https://emag.governoeletronico.gov.br/]] |
+
+* Arquitetura dos Módulos no =fzl-fund-appshell--lit=
+
+| Artefato | Responsabilidade |
+|----------+------------------|
+| =src/compliance/standards.js= | Catálogo completo dos 4 pilares, 22 normas, controles base e perfis (=general=, =research-privacy=, =finance=, =health=, =public-br=, =eu-commercial=, =all=). |
+| =src/compliance/baseline-probes.js= | Probes nativos do appshell para auditar contexto HTTPS, CSP, storage local, LGPD/consentimento, auth, WebRTC, SBOM/audit, a11y, i18n e resiliência. |
+| =src/compliance/testing.js= | Helper =evaluateAppCompliance()= e =formatComplianceSummary()= para suítes Vitest/CI de apps consumidores. |
+| =src/services/compliance-service.js= | Motor reativo singleton (=complianceService=) + factory (=createComplianceService()=), cálculo de score e exportação JSON/Markdown. |
+| =src/webcomponents/compliance-view.js= | Visão =<compliance-view>= em português com scorecard, filtros por perfil, abas para os 4 pilares, execução ao vivo e exportação. |
+| =src/app-config.js= & =src/create-app-shell.js= | Validação (=validateCompliance=), mesclagem em =mergeAppConfig=, inicialização opt-in em =createAppShell()= e ponte em =SHELL_EVENTS= (=compliance:evaluated=). |
+| =src/router.js= & =src/webcomponents/app-shell.js= | Rotas nativas =#/conformidade= e =#/conformidade/:pillar= (lazy loading) + entrada opcional no drawer. |
+| =docs/architecture/012-security-privacy-compliance-architecture.md= | ADR-012 formalizando a arquitetura. |
+| =docs/guides/security-and-compliance.md= | Guia de adoção e escrita de testes de conformidade nos apps consumidores. |
+
+* Plano de Implementação & Tarefas (Fases 1 a 4)
+
+** DONE Fase 1 — Documentação Arquitetural (ADR-012) e Catálogo Normativo
+- [X] Criar =appshell-lit/documentation/secure-compliance-manager.org=
+- [X] Criar =docs/architecture/012-security-privacy-compliance-architecture.md= e indexar em =docs/README.md=
+- [X] Implementar =appshell-lit/src/compliance/standards.js= com os 4 pilares, 22 normas (links oficiais verificados) e perfis setoriais
+
+** DONE Fase 2 — Motor =complianceService=, Probes Nativos e Integração no Appshell
+- [X] Implementar =appshell-lit/src/compliance/baseline-probes.js=
+- [X] Implementar =appshell-lit/src/services/compliance-service.js= (score automatizado + atestações + export JSON/Markdown)
+- [X] Adicionar =validateCompliance= em =src/app-config.js= e =mergeAppConfig=
+- [X] Integrar =complianceService= e =bridgeCompliance= em =src/create-app-shell.js= e =src/services/shell-events.js= (=compliance:evaluated=)
+
+** DONE Fase 3 — Seção em Português no Appshell (=#/conformidade=)
+- [X] Adicionar rotas =conformidade= e =conformidade-pilar= + =navigateToCompliance= em =src/router.js=
+- [X] Implementar =appshell-lit/src/webcomponents/compliance-view.js= (documentação PT-BR dos 4 pilares + scorecard interativo + exportação)
+- [X] Integrar rotas e entrada opt-in no drawer em =src/webcomponents/app-shell.js= e habilitar na demo (=appshell.config.js= e =demo/main.js=)
+- [X] Atualizar =src/locales/{pt-BR,en-US,es-ES}.js= e =demo/locales.js= mantendo paridade total em =npm run i18n:check=
+
+** DONE Fase 4 — Infraestrutura de Testes para Apps Consumidores, Guia e Verificação
+- [X] Implementar =appshell-lit/src/compliance/testing.js= e exportar endpoints em =package.json= e =src/index.js=
+- [X] Escrever guia =docs/guides/security-and-compliance.md= com exemplos para =createAppShell= e Vitest
+- [X] Criar testes =src/services/compliance-service.test.js= e =src/webcomponents/compliance-view.test.js= e cobrir =validateCompliance= / rotas
+- [X] Rodar =npm run typecheck=, =npm run i18n:check=, =npm test= e =npm run build:appshell= com sucesso total

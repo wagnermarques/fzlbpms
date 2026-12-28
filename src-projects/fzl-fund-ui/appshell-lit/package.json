@@ -1,0 +1,70 @@
+{
+  "name": "fzl-fund-appshell--lit",
+  "version": "0.0.0",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./vite": "./vite/preset.js",
+    "./config": "./src/config.js",
+    "./a11y": "./src/a11y/index.js",
+    "./a11y/vite": "./src/a11y/vite.js",
+    "./a11y/styles.css": "./src/a11y/a11y.css",
+    "./compliance": "./src/compliance/standards.js",
+    "./compliance/testing": "./src/compliance/testing.js",
+    "./styles/theme.css": "./src/styles/theme.css",
+    "./webcomponents/*": "./src/webcomponents/*.js"
+  },
+  "bin": {
+    "appshell-generate-icons": "./scripts/generate-icons.mjs",
+    "appshell-release": "./scripts/release.mjs",
+    "appshell-set-ga4-variable": "./scripts/set-ga4-variable.sh",
+    "appshell-list-gh-variables": "./scripts/githubactions-env-var--list-variables.sh",
+    "appshell-set-gh-variables": "./scripts/set-github-variables.sh",
+    "appshell-set-cf-variables": "./scripts/set-cloudflare-variables.sh",
+    "appshell-set-gl-variables": "./scripts/set-gitlab-variables.sh"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "serve": "npm run build && npm run preview",
+    "ga4:variable": "./scripts/set-ga4-variable.sh",
+    "gh:variables": "./scripts/githubactions-env-var--list-variables.sh",
+    "vars:github": "./scripts/set-github-variables.sh",
+    "vars:cloudflare": "./scripts/set-cloudflare-variables.sh",
+    "vars:gitlab": "./scripts/set-gitlab-variables.sh",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "peerDependencies": {
+    "@fontsource/atkinson-hyperlegible-next": "^5.3.0",
+    "@fontsource/opendyslexic": "^5.3.0",
+    "@material-symbols/font-400": "^0.35.0",
+    "@material/web": "^2.5.0",
+    "lit": "^3.3.3",
+    "vite": "^8.0.0",
+    "vite-plugin-pwa": "^1.3.0"
+  },
+  "devDependencies": {
+    "@fontsource/atkinson-hyperlegible-next": "^5.3.0",
+    "@fontsource/opendyslexic": "^5.3.0",
+    "@fzl/webcomponents-angular": "*",
+    "@fzl/webcomponents-es6": "*",
+    "@material-symbols/font-400": "^0.35.0",
+    "@material/web": "^2.5.0",
+    "fake-indexeddb": "^6.2.8",
+    "happy-dom": "^21.0.4",
+    "lit": "^3.3.3",
+    "marked": "18.1.0",
+    "sharp": "^0.35.4",
+    "vite": "^8.0.0",
+    "vite-plugin-pwa": "^1.3.0",
+    "vitest": "^5.0.0"
+  },
+  "dependencies": {
+    "@fzl/webcomponents-lit": "*"
+  },
+  "customElements": "custom-elements.json"
+}

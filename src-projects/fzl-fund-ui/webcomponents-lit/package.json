@@ -1,0 +1,237 @@
+{
+  "name": "@fzl/webcomponents-lit",
+  "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "main": "./dist/fzl-lit.js",
+  "module": "./dist/fzl-lit.js",
+  "types": "./dist/fzl-lit.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/fzl-lit.d.ts",
+      "import": "./dist/fzl-lit.js"
+    },
+    "./button": {
+      "types": "./dist/button.d.ts",
+      "import": "./dist/button.js"
+    },
+    "./crumb": {
+      "types": "./dist/crumb.d.ts",
+      "import": "./dist/crumb.js"
+    },
+    "./card-list": {
+      "types": "./dist/card-list.d.ts",
+      "import": "./dist/card-list.js"
+    },
+    "./card": {
+      "types": "./dist/card.d.ts",
+      "import": "./dist/card.js"
+    },
+    "./reader-chapterview": {
+      "types": "./dist/reader-chapterview.d.ts",
+      "import": "./dist/reader-chapterview.js"
+    },
+    "./avatar-upload": {
+      "types": "./dist/avatar-upload.d.ts",
+      "import": "./dist/avatar-upload.js"
+    },
+    "./chip": {
+      "types": "./dist/reader-chapterview.d.ts",
+      "import": "./dist/reader-chapterview.js"
+    },
+    "./availability-grid": {
+      "types": "./dist/availability-grid.d.ts",
+      "import": "./dist/availability-grid.js"
+    },
+    "./geo-map": {
+      "types": "./dist/geo-map.d.ts",
+      "import": "./dist/geo-map.js"
+    },
+    "./geo-layer-manager": {
+      "types": "./dist/geo-layer-manager.d.ts",
+      "import": "./dist/geo-layer-manager.js"
+    },
+    "./geo-basemap-selector": {
+      "types": "./dist/geo-basemap-selector.d.ts",
+      "import": "./dist/geo-basemap-selector.js"
+    },
+    "./geo-legend": {
+      "types": "./dist/geo-legend.d.ts",
+      "import": "./dist/geo-legend.js"
+    },
+    "./geo-feature-details": {
+      "types": "./dist/geo-feature-details.d.ts",
+      "import": "./dist/geo-feature-details.js"
+    },
+    "./geo-zoom-inspector": {
+      "types": "./dist/geo-zoom-inspector.d.ts",
+      "import": "./dist/geo-zoom-inspector.js"
+    },
+    "./geo-explorer": {
+      "types": "./dist/geo-explorer.d.ts",
+      "import": "./dist/geo-explorer.js"
+    },
+    "./text-input": {
+      "types": "./dist/text-input.d.ts",
+      "import": "./dist/text-input.js"
+    },
+    "./number-input": {
+      "types": "./dist/number-input.d.ts",
+      "import": "./dist/number-input.js"
+    },
+    "./select": {
+      "types": "./dist/select.d.ts",
+      "import": "./dist/select.js"
+    },
+    "./checkbox": {
+      "types": "./dist/checkbox.d.ts",
+      "import": "./dist/checkbox.js"
+    },
+    "./form": {
+      "types": "./dist/form.d.ts",
+      "import": "./dist/form.js"
+    },
+    "./slider": {
+      "types": "./dist/slider.d.ts",
+      "import": "./dist/slider.js"
+    },
+    "./data-grid": {
+      "types": "./dist/data-grid.d.ts",
+      "import": "./dist/data-grid.js"
+    },
+    "./reader-mark-bar": {
+      "types": "./dist/reader-mark-bar.d.ts",
+      "import": "./dist/reader-mark-bar.js"
+    },
+    "./reader-content": {
+      "types": "./dist/reader-content.d.ts",
+      "import": "./dist/reader-content.js"
+    },
+    "./interview-transcriber": {
+      "types": "./dist/interview-transcriber.d.ts",
+      "import": "./dist/interview-transcriber.js"
+    },
+    "./contact-picker": {
+      "types": "./dist/contact-picker.d.ts",
+      "import": "./dist/contact-picker.js"
+    },
+    "./camera-capture": {
+      "types": "./dist/camera-capture.d.ts",
+      "import": "./dist/camera-capture.js"
+    },
+    "./document-reader": {
+      "types": "./dist/document-reader.d.ts",
+      "import": "./dist/document-reader.js"
+    },
+    "./audio-capture": {
+      "types": "./dist/audio-capture.d.ts",
+      "import": "./dist/audio-capture.js"
+    },
+    "./document-picker": {
+      "types": "./dist/document-picker.d.ts",
+      "import": "./dist/document-picker.js"
+    },
+    "./file-manager": {
+      "types": "./dist/file-manager.d.ts",
+      "import": "./dist/file-manager.js"
+    },
+    "./social-login": {
+      "types": "./dist/social-login.d.ts",
+      "import": "./dist/social-login.js"
+    },
+    "./google-doc-editor": {
+      "types": "./dist/google-doc-editor.d.ts",
+      "import": "./dist/google-doc-editor.js"
+    },
+    "./rich-text-editor": {
+      "types": "./dist/rich-text-editor.d.ts",
+      "import": "./dist/rich-text-editor.js"
+    },
+    "./webrtc": {
+      "types": "./dist/webrtc.d.ts",
+      "import": "./dist/webrtc.js"
+    },
+    "./webrtc-call": {
+      "types": "./dist/webrtc-call.d.ts",
+      "import": "./dist/webrtc-call.js"
+    },
+    "./webrtc-device-check": {
+      "types": "./dist/webrtc-device-check.d.ts",
+      "import": "./dist/webrtc-device-check.js"
+    },
+    "./webrtc-data-channel": {
+      "types": "./dist/webrtc-data-channel.d.ts",
+      "import": "./dist/webrtc-data-channel.js"
+    },
+    "./invite": {
+      "types": "./dist/invite.d.ts",
+      "import": "./dist/invite.js"
+    },
+    "./invite-composer": {
+      "types": "./dist/invite-composer.d.ts",
+      "import": "./dist/invite-composer.js"
+    },
+    "./invite-accept": {
+      "types": "./dist/invite-accept.d.ts",
+      "import": "./dist/invite-accept.js"
+    },
+    "./invite-manager": {
+      "types": "./dist/invite-manager.d.ts",
+      "import": "./dist/invite-manager.js"
+    },
+    "./calendar": {
+      "types": "./dist/calendar.d.ts",
+      "import": "./dist/calendar.js"
+    },
+    "./mini-calendar": {
+      "types": "./dist/mini-calendar.d.ts",
+      "import": "./dist/mini-calendar.js"
+    },
+    "./share": {
+      "types": "./dist/share.d.ts",
+      "import": "./dist/share.js"
+    },
+    "./share-dialog": {
+      "types": "./dist/share-dialog.d.ts",
+      "import": "./dist/share-dialog.js"
+    },
+    "./members-roles-manager": {
+      "types": "./dist/members-roles-manager.d.ts",
+      "import": "./dist/members-roles-manager.js"
+    },
+    "./shared-context-banner": {
+      "types": "./dist/shared-context-banner.d.ts",
+      "import": "./dist/shared-context-banner.js"
+    },
+    "./controllers": {
+      "types": "./dist/controllers.d.ts",
+      "import": "./dist/controllers.js"
+    },
+    "./custom-elements.json": "./custom-elements.json"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "analyze": "cem analyze --litelement",
+    "typecheck": "tsc --noEmit"
+  },
+  "customElements": "custom-elements.json",
+  "files": [
+    "dist",
+    "custom-elements.json"
+  ],
+  "peerDependencies": {
+    "lit": "^3.2.1"
+  },
+  "devDependencies": {
+    "@fzl/core": "*",
+    "@fzl/design-tokens": "*",
+    "@types/leaflet": "^1.9.22",
+    "lit": "^3.3.3",
+    "vite": "^8.0.0",
+    "vite-plugin-dts": "^4.3.0"
+  },
+  "dependencies": {
+    "leaflet": "^1.9.4"
+  }
+}

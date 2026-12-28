@@ -1,0 +1,59 @@
+name: Release appshell (SemVer)
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Incremento semântico da versão (minor, major ou patch)'
+        required: true
+        default: 'minor'
+        type: choice
+        options:
+          - 'minor'
+          - 'major'
+          - 'patch'
+      custom_version:
+        description: 'Opcional: versão explícita (ex.: v1.2.0) que sobrescreve o campo acima'
+        required: false
+        default: ''
+        type: string
+      create_version_branch:
+        description: 'Criar branch dedicada da versão (ex.: release-0.2.0)'
+        required: true
+        default: true
+        type: boolean
+      create_github_release:
+        description: 'Publicar GitHub Release automática com changelog'
+        required: true
+        default: true
+        type: boolean
+      sync_workspaces:
+        description: 'Sincronizar versão nos workspaces de fzl-fund-ui'
+        required: true
+        default: true
+        type: boolean
+      dry_run:
+        description: 'Simular sem gravar commit, branch, tag ou release'
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: ./.github/workflows/reusable-release.yml
+    with:
+      bump: ${{ inputs.custom_version != '' && inputs.custom_version || inputs.bump }}
+      source_branch: main
+      release_branch: release
+      create_release_branch: true
+      create_version_branch: ${{ inputs.create_version_branch }}
+      version_branch_prefix: 'release-'
+      create_github_release: ${{ inputs.create_github_release }}
+      sync_workspaces: ${{ inputs.sync_workspaces }}
+      dry_run: ${{ inputs.dry_run }}
+      install_command: 'npm ci'
+      build_command: 'npm run build:tokens && npm run build:es6 && npm run build:lit && npm run build:angular'
+      test_command: 'npm test --workspace=fzl-fund-appshell--lit'

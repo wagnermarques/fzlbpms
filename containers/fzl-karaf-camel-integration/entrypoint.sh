@@ -111,10 +111,19 @@ echo "==== DEPLOYING BLUEPRINT XML BUNDLES ===="
 # Target: /opt/karaf/deploy  (Karaf's hot-deploy folder)
 BLUEPRINT_SRC="/opt/karaf/deploy_bundles/blueprint-xmls-bundles"
 if [ -d "$BLUEPRINT_SRC" ]; then
-  xml_count=$(find "$BLUEPRINT_SRC" -maxdepth 1 -name "*.xml" | wc -l)
+  xml_count=0
+  copied_count=0
+  for src_xml in "$BLUEPRINT_SRC"/*.xml; do
+    [ -f "$src_xml" ] || continue
+    xml_count=$((xml_count + 1))
+    dst_xml="/opt/karaf/deploy/$(basename "$src_xml")"
+    if [ ! -f "$dst_xml" ] || ! cmp -s "$src_xml" "$dst_xml"; then
+      cp "$src_xml" "$dst_xml"
+      copied_count=$((copied_count + 1))
+    fi
+  done
   if [ "$xml_count" -gt 0 ]; then
-    cp "$BLUEPRINT_SRC"/*.xml /opt/karaf/deploy/
-    echo "  Deployed $xml_count blueprint XML(s) from $BLUEPRINT_SRC"
+    echo "  Blueprint XML(s) checked: $xml_count, updated: $copied_count (from $BLUEPRINT_SRC)"
   else
     echo "  No *.xml files found in $BLUEPRINT_SRC — skipping"
   fi

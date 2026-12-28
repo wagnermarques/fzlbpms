@@ -268,6 +268,12 @@ services:
       - "${FZL_KARAF_ORBEONFORMS_PORT:-9098}:9098"
       # Cameras & Video Surveillance REST API (nginx: /fzlbpms/cameras/)
       - "${FZL_KARAF_CAMERAS_PORT:-9099}:9099"
+      # Smart Home Administrative UI, LAN/UDP Discovery & Device Catalog (smarthome bundle)
+      - "${FZL_KARAF_SMARTHOME_PORT:-9100}:9100"
+      # Tuya Local LAN UDP broadcast discovery ports (v3.1=6666, v3.3/3.4=6667, v3.5=7000)
+      - "6666:6666/udp"
+      - "6667:6667/udp"
+      - "7000:7000/udp"
     environment:
       # Host is already NTP-synced and set to America/Sao_Paulo. Containers
       # share the host's clock but default to UTC for timezone *rendering*

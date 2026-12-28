@@ -116,5 +116,22 @@ export class AppsHomeView {
       url: '/theia/',
       description: 'Cloud and desktop IDE for code editing, terminal access, and development workspace.',
     },
+    {
+      name: 'Smart Home',
+      url: '/smarthome/admin',
+      description: 'Painel administrativo de automação residencial (Apache Karaf / Camel) — descoberta local LAN (Tuya UDP 6666/6667/7000 e TCP 6668) e catálogo de dispositivos Wi-Fi/Zigbee no PostgreSQL. Protegido via Keycloak SSO (oauth2-proxy).',
+      processes: [
+        {
+          name: 'Healthcheck da API (smarthome)',
+          url: '/smarthome/health',
+          description: 'Verifica o status do bundle OSGi smarthome no Apache Karaf.',
+        },
+        {
+          name: 'Catálogo de Dispositivos (JSON)',
+          url: '/smarthome/devices',
+          description: 'Lista em JSON os dispositivos cadastrados no PostgreSQL (smarthome_devices).',
+        },
+      ],
+    },
   ]);
 }

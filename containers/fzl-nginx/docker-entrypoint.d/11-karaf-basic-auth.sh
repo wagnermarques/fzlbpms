@@ -20,7 +20,7 @@
 # containers/fzl-karaf-camel-integration/custom_karaf_etc/etc-from-4.4.7/users.properties.
 set -eu
 
-DEST=/etc/nginx/shared/karaf-auth.conf
+DEST=/etc/nginx/karaf-auth.conf
 USER="${FZL_KARAF_USER:-}"
 PASS="${FZL_KARAF_PASSWORD:-}"
 

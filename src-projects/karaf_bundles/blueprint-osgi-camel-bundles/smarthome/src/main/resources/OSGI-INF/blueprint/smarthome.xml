@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  FZL Smart Home - Administrative Backend, LAN/UDP Discovery & Device Catalog
+  (Apache Camel OSGi Blueprint Bundle).
+
+  Internal Jetty Port : 9100 (exposed via FZL_KARAF_SMARTHOME_PORT=9100)
+  Admin Web UI        : http://<host>:9100/fzlbpms/smarthome/admin
+  REST Base Path      : /fzlbpms/smarthome
+  Database            : PostgreSQL fzl-postgresql / fzldb, table smarthome_devices
+-->
+<blueprint xmlns="http://www.osgi.org/xmlns/blueprint/v1.0.0"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="
+		http://www.osgi.org/xmlns/blueprint/v1.0.0
+			https://www.osgi.org/xmlns/blueprint/v1.0.0/blueprint.xsd
+		http://camel.apache.org/schema/blueprint
+			http://camel.apache.org/schema/blueprint/camel-blueprint.xsd">
+
+	<bean id="db" class="fzlbpms.smarthome.Db" init-method="init" />
+	<bean id="errorResponder" class="fzlbpms.smarthome.ErrorResponder" />
+	<bean id="tuyaUdpScanner" class="fzlbpms.smarthome.TuyaUdpScanner" />
+	<bean id="lanTcpScanner" class="fzlbpms.smarthome.LanTcpScanner" />
+
+	<bean id="adminUiProcessor" class="fzlbpms.smarthome.AdminUiProcessor" />
+
+	<bean id="devicesProcessor" class="fzlbpms.smarthome.DevicesProcessor">
+		<property name="db" ref="db" />
+	</bean>
+
+	<bean id="discoveryProcessor" class="fzlbpms.smarthome.DiscoveryProcessor">
+		<property name="udpScanner" ref="tuyaUdpScanner" />
+		<property name="tcpScanner" ref="lanTcpScanner" />
+		<property name="devicesProcessor" ref="devicesProcessor" />
+	</bean>
+
+	<camelContext id="smarthomeContext"
+		xmlns="http://camel.apache.org/schema/blueprint">
+
+		<onException>
+			<exception>java.lang.Exception</exception>
+			<handled>
+				<constant>true</constant>
+			</handled>
+			<bean ref="errorResponder" method="handle" />
+		</onException>
+
+		<!-- Jetty REST & Embedded Admin UI Server on Port 9100 with CORS enabled -->
+		<restConfiguration component="jetty"
+			port="9100"
+			bindingMode="off"
+			enableCORS="true">
+			<corsHeaders key="Access-Control-Allow-Methods" value="GET, POST, PUT, PATCH, DELETE, OPTIONS" />
+			<corsHeaders key="Access-Control-Allow-Headers" value="Authorization, Content-Type, Accept" />
+		</restConfiguration>
+
+		<rest path="/fzlbpms/smarthome">
+			<!-- Embedded Administrative GUI -->
+			<get path="/admin">
+				<to uri="bean:adminUiProcessor?method=serveAdminHtml" />
+			</get>
+			<get path="/">
+				<to uri="bean:adminUiProcessor?method=serveAdminHtml" />
+			</get>
+
+			<!-- Healthcheck -->
+			<get path="/health">
+				<to uri="direct:smarthome-health" />
+			</get>
+
+			<!-- Local LAN Discovery (Pure Java: Tuya UDP 6666/6667/7000 + TCP 6668) -->
+			<post path="/scan/udp">
+				<to uri="bean:discoveryProcessor?method=scanUdp" />
+			</post>
+			<get path="/scan/udp">
+				<to uri="bean:discoveryProcessor?method=scanUdp" />
+			</get>
+			<post path="/scan/sync">
+				<to uri="bean:discoveryProcessor?method=scanAndSync" />
+			</post>
+			<post path="/scan/tcp">
+				<to uri="bean:discoveryProcessor?method=scanTcp" />
+			</post>
+			<get path="/scan/tcp">
+				<to uri="bean:discoveryProcessor?method=scanTcp" />
+			</get>
+
+			<!-- Device Catalog CRUD -->
+			<get path="/devices">
+				<to uri="bean:devicesProcessor?method=listDevices" />
+			</get>
+			<post path="/devices" consumes="application/json">
+				<to uri="bean:devicesProcessor?method=createDevice" />
+			</post>
+			<get path="/devices/{id}">
+				<to uri="bean:devicesProcessor?method=getDevice" />
+			</get>
+			<put path="/devices/{id}" consumes="application/json">
+				<to uri="bean:devicesProcessor?method=updateDevice" />
+			</put>
+			<delete path="/devices/{id}">
+				<to uri="bean:devicesProcessor?method=deleteDevice" />
+			</delete>
+		</rest>
+
+		<route id="route-smarthome-health">
+			<from uri="direct:smarthome-health" />
+			<removeHeaders pattern="*" />
+			<setHeader name="CamelHttpResponseCode">
+				<constant>200</constant>
+			</setHeader>
+			<setHeader name="Content-Type">
+				<constant>application/json; charset=UTF-8</constant>
+			</setHeader>
+			<setBody>
+				<constant>{"status":"ok","bundle":"smarthome","version":"1.0.0","engine":"pure-java-karaf-camel"}</constant>
+			</setBody>
+		</route>
+
+	</camelContext>
+
+</blueprint>

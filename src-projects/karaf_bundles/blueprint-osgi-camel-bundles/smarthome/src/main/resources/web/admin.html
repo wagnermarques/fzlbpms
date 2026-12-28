@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FZL Smart Home — Admin & LAN Discovery</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-alt: #162032;
+    --border: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-hover: #0ea5e9;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .badge {
+    font-size: 0.72rem;
+    font-family: var(--mono);
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: #0c4a6e;
+    color: #bae6fd;
+    border: 1px solid #0284c7;
+  }
+  .badge.ok { background: #14532d; color: #bbf7d0; border-color: #16a34a; }
+  .badge.warn { background: #78350f; color: #fde68a; border-color: #d97706; }
+  .badge.err { background: #7f1d1d; color: #fecaca; border-color: #dc2626; }
+
+  main {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 20px 24px 48px;
+    display: grid;
+    gap: 20px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+  }
+  .card-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .card h2 {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+  .subtitle {
+    margin: 4px 0 0;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px;
+  }
+  label {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.78rem;
+    color: var(--muted);
+    gap: 4px;
+  }
+  input, select, textarea {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 10px;
+    font-size: 0.88rem;
+    font-family: inherit;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  button {
+    background: var(--accent);
+    color: #082f49;
+    font-weight: 600;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 14px;
+    cursor: pointer;
+    font-size: 0.86rem;
+    transition: background 0.15s;
+  }
+  button:hover:not(:disabled) { background: var(--accent-hover); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.secondary {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  button.secondary:hover:not(:disabled) { background: #334155; }
+  button.danger {
+    background: transparent;
+    color: #fca5a5;
+    border: 1px solid #7f1d1d;
+  }
+  button.danger:hover:not(:disabled) { background: #7f1d1d; color: #fff; }
+  button.small { padding: 4px 9px; font-size: 0.78rem; }
+
+  .tabs {
+    display: flex;
+    gap: 8px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+  }
+  .tab {
+    background: transparent;
+    color: var(--muted);
+    border-radius: 6px 6px 0 0;
+    padding: 8px 14px;
+    border-bottom: 2px solid transparent;
+  }
+  .tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+    background: var(--panel-alt);
+  }
+
+  .diag-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0;
+    font-size: 0.8rem;
+  }
+  .hint-box {
+    background: #422006;
+    border: 1px solid #a16207;
+    color: #fef3c7;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 0.84rem;
+    margin: 10px 0;
+  }
+  .status-line {
+    font-size: 0.84rem;
+    color: var(--muted);
+    margin: 8px 0;
+    font-family: var(--mono);
+  }
+
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+  }
+  th, td {
+    text-align: left;
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 0.76rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .mono { font-family: var(--mono); font-size: 0.8rem; }
+  details summary {
+    cursor: pointer;
+    color: var(--accent);
+    font-size: 0.8rem;
+    user-select: none;
+  }
+  pre {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin: 6px 0 0;
+    font-family: var(--mono);
+    font-size: 0.76rem;
+    overflow-x: auto;
+    max-width: 520px;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .full-span { grid-column: 1 / -1; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .hidden { display: none !important; }
+  .empty {
+    color: var(--muted);
+    font-size: 0.88rem;
+    padding: 16px 4px;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>
+      FZL Smart Home — Admin
+      <span class="badge">Pure Java · Karaf / Camel</span>
+      <span id="healthBadge" class="badge">checking...</span>
+    </h1>
+    <div class="subtitle">Local LAN Discovery (Tuya UDP 6666/6667/7000 + TCP 6668) &amp; Device Catalog</div>
+  </div>
+  <div class="actions">
+    <button class="secondary" onclick="loadCatalog()">Refresh Catalog</button>
+  </div>
+</header>
+
+<main>
+  <!-- DISCOVERY CARD -->
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>1. Local LAN Device Discovery</h2>
+        <div class="subtitle">Passive Tuya UDP broadcast decryption (v3.1 / v3.3 / v3.4 / v3.5) and active LAN TCP port probe</div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button id="tabUdp" class="tab active" onclick="switchScanTab('udp')">Tuya UDP Broadcast Scan (6666 / 6667 / 7000)</button>
+      <button id="tabTcp" class="tab" onclick="switchScanTab('tcp')">LAN TCP Port Scan (6668)</button>
+    </div>
+
+    <!-- UDP SCAN TAB -->
+    <div id="panelUdp">
+      <div class="controls">
+        <label>
+          Listen Duration (seconds)
+          <input id="udpDuration" type="number" min="2" max="30" value="8" style="width: 140px;">
+        </label>
+        <button id="btnUdpScan" class="secondary" onclick="runUdpScan(false)">Scan Only (Preview)</button>
+        <button id="btnUdpSync" onclick="runUdpScan(true)">Scan &amp; Sync Inventory</button>
+        <label style="flex-direction: row; align-items: center; gap: 6px; padding-bottom: 8px; cursor: pointer;">
+          <input id="udpAutoCreate" type="checkbox" checked>
+          Auto-add new devices to catalog
+        </label>
+      </div>
+      <div id="udpStatus" class="status-line">Ready. Tuya switches broadcast every ~5s on UDP 6666 (v3.1), 6667 (v3.3/3.4), and 7000 (v3.5).</div>
+      <div id="udpSyncSummary" class="diag-bar"></div>
+      <div id="udpDiag" class="diag-bar"></div>
+      <div id="udpHint" class="hint-box hidden"></div>
+      <div class="table-wrap">
+        <table id="udpTable" class="hidden">
+          <thead>
+            <tr>
+              <th>IP / Source</th>
+              <th>Virtual ID (gwId)</th>
+              <th>Version / Format</th>
+              <th>Product Key</th>
+              <th>Broadcast Flags</th>
+              <th>All Decoded Fields</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="udpTbody"></tbody>
+        </table>
+        <div id="udpEmpty" class="empty">Click "Start Local UDP Scan" to listen for Tuya devices broadcasting on your LAN.</div>
+      </div>
+    </div>
+
+    <!-- TCP SCAN TAB -->
+    <div id="panelTcp" class="hidden">
+      <div class="controls">
+        <label>
+          Private LAN Subnet (/24)
+          <input id="tcpSubnet" type="text" value="192.168.3.0/24" style="width: 170px;">
+        </label>
+        <label>
+          TCP Port
+          <input id="tcpPort" type="number" min="1" max="65535" value="6668" style="width: 100px;">
+        </label>
+        <label>
+          Timeout (ms)
+          <input id="tcpTimeout" type="number" min="100" max="2000" value="350" style="width: 110px;">
+        </label>
+        <button id="btnTcpScan" onclick="runTcpScan()">Scan LAN TCP Port</button>
+      </div>
+      <div id="tcpStatus" class="status-line">Ready. Scans all 254 hosts in ~1–2s (works even through Docker bridge NAT).</div>
+      <div class="table-wrap">
+        <table id="tcpTable" class="hidden">
+          <thead>
+            <tr>
+              <th>IP Address</th>
+              <th>Open Port</th>
+              <th>Likely Protocol</th>
+              <th>Latency</th>
+              <th>Detected At</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="tcpTbody"></tbody>
+        </table>
+        <div id="tcpEmpty" class="empty">Click "Scan LAN TCP Port" to find Tuya (6668) or other switches on your subnet.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CATALOG CARD -->
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>2. Smart Home Device Catalog (PostgreSQL)</h2>
+        <div class="subtitle">Master registry of Wi-Fi &amp; Zigbee switches for Karaf/Camel control and the future GitHub Pages PWA</div>
+      </div>
+      <button onclick="openNewDeviceForm()">+ Add Device Manually</button>
+    </div>
+
+    <!-- ADD / EDIT FORM -->
+    <form id="deviceForm" class="card hidden" style="background: var(--panel-alt); margin-bottom: 16px;" onsubmit="saveDevice(event)">
+      <div class="card-header">
+        <h2 id="formTitle">Register Device</h2>
+        <button type="button" class="secondary small" onclick="closeDeviceForm()">Cancel</button>
+      </div>
+      <input type="hidden" id="devId">
+      <div class="form-grid">
+        <label>Friendly Name *<input id="devName" required placeholder="e.g. Living Room Ceiling"></label>
+        <label>Room / Area<input id="devRoom" placeholder="e.g. Living Room"></label>
+        <label>Brand<input id="devBrand" placeholder="e.g. Aubess / Tuya / Sonoff"></label>
+        <label>Model<input id="devModel" placeholder="e.g. Mini Smart Switch 16A"></label>
+        <label>Protocol
+          <select id="devProtocol">
+            <option value="tuya_wifi">tuya_wifi (Tuya Local TCP 6668)</option>
+            <option value="zigbee2mqtt">zigbee2mqtt (Mini Zigbee Switch)</option>
+            <option value="openbeken">openbeken (MQTT)</option>
+            <option value="tasmota">tasmota (MQTT / HTTP)</option>
+            <option value="shelly">shelly (HTTP / MQTT)</option>
+            <option value="sonoff_lan">sonoff_lan (eWeLink LAN)</option>
+            <option value="other">other</option>
+          </select>
+        </label>
+        <label>LAN IP Address (DHCP Reserved)<input id="devIp" placeholder="e.g. 192.168.3.88"></label>
+        <label>MAC / Zigbee IEEE Address<input id="devMac" placeholder="e.g. 50:8B:B9:13:F9:BA"></label>
+        <label>External / Virtual ID (gwId)<input id="devExternalId" placeholder="Tuya gwId or Z2M name"></label>
+        <label>Product Key<input id="devProductKey" placeholder="From Tuya UDP broadcast"></label>
+        <label>Protocol Version<input id="devProtocolVersion" placeholder="e.g. 3.3, 3.4, 3.5"></label>
+        <label>Local Key (Tuya LAN Secret)<input id="devLocalKey" placeholder="16-char Tuya local_key"></label>
+        <label>Channels (Gangs)<input id="devChannels" type="number" min="1" max="8" value="1"></label>
+        <label class="full-span">Notes<input id="devNotes" placeholder="Wiring notes, breaker, switch location..."></label>
+        <label class="full-span">Raw Discovery JSON<textarea id="devRawJson" rows="3" class="mono" placeholder="Auto-filled from UDP scan"></textarea></label>
+      </div>
+      <div class="actions">
+        <button type="submit">Save Device</button>
+        <button type="button" class="secondary" onclick="closeDeviceForm()">Cancel</button>
+      </div>
+    </form>
+
+    <div id="catalogError" class="hint-box hidden"></div>
+    <div class="table-wrap">
+      <table id="catalogTable" class="hidden">
+        <thead>
+          <tr>
+            <th>Name / Room</th>
+            <th>Brand / Protocol</th>
+            <th>IP / MAC</th>
+            <th>Virtual ID / Version</th>
+            <th>Local Key</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="catalogTbody"></tbody>
+      </table>
+      <div id="catalogEmpty" class="empty">No devices registered in PostgreSQL yet. Run a scan above or click "+ Add Device Manually".</div>
+    </div>
+  </section>
+</main>
+
+<script>
+const API_BASE = window.location.pathname.replace(/\/admin\/?$/, '').replace(/\/$/, '');
+let catalogCache = [];
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function switchScanTab(tab) {
+  document.getElementById('tabUdp').classList.toggle('active', tab === 'udp');
+  document.getElementById('tabTcp').classList.toggle('active', tab === 'tcp');
+  document.getElementById('panelUdp').classList.toggle('hidden', tab !== 'udp');
+  document.getElementById('panelTcp').classList.toggle('hidden', tab !== 'tcp');
+}
+
+async function checkHealth() {
+  const badge = document.getElementById('healthBadge');
+  try {
+    const res = await fetch(API_BASE + '/health', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    badge.textContent = 'Karaf OK · ' + (data.version || '1.0.0');
+    badge.className = 'badge ok';
+  } catch (e) {
+    badge.textContent = 'Offline';
+    badge.className = 'badge err';
+  }
+}
+
+async function runUdpScan(syncCatalog) {
+  const btnScan = document.getElementById('btnUdpScan');
+  const btnSync = document.getElementById('btnUdpSync');
+  const status = document.getElementById('udpStatus');
+  const diagEl = document.getElementById('udpDiag');
+  const syncEl = document.getElementById('udpSyncSummary');
+  const hintEl = document.getElementById('udpHint');
+  const duration = parseInt(document.getElementById('udpDuration').value, 10) || 8;
+  const autoCreate = document.getElementById('udpAutoCreate').checked;
+
+  btnScan.disabled = true;
+  btnSync.disabled = true;
+  hintEl.classList.add('hidden');
+  diagEl.innerHTML = '';
+  syncEl.innerHTML = '';
+  status.textContent = syncCatalog
+    ? `Listening on UDP 6666, 6667, 7000 for ${duration}s and syncing PostgreSQL inventory...`
+    : `Listening on UDP 6666, 6667, 7000 for ${duration}s...`;
+
+  try {
+    const endpoint = syncCatalog ? '/scan/sync' : '/scan/udp';
+    const payload = syncCatalog
+      ? { durationSeconds: duration, autoCreate }
+      : { durationSeconds: duration };
+    const res = await fetch(API_BASE + endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'UDP scan failed');
+
+    status.textContent = `Done in ${data.elapsedMs}ms · Found ${data.deviceCount} device(s) · Raw packets: ${data.totalRawPackets} · Decoded: ${data.totalDecodedPackets}`;
+
+    // Port diagnostics badges
+    (data.ports || []).forEach(p => {
+      const span = document.createElement('span');
+      span.className = 'badge ' + (p.bound ? (p.decodedPackets > 0 ? 'ok' : '') : 'err');
+      span.textContent = `UDP ${p.port}: ${p.bound ? 'bound' : 'failed'} (${p.decodedPackets || 0}/${p.rawPackets || 0} pkts)${p.error ? ' · ' + p.error : ''}`;
+      diagEl.appendChild(span);
+    });
+    if (data.localInterfaces && data.localInterfaces.length) {
+      const span = document.createElement('span');
+      span.className = 'badge';
+      span.textContent = 'Karaf IPs: ' + data.localInterfaces.join(', ');
+      diagEl.appendChild(span);
+    }
+
+    if (data.sync) {
+      const s = data.sync;
+      const items = [
+        { label: `Updated: ${s.updatedCount || 0}`, cls: s.updatedCount > 0 ? 'ok' : '' },
+        { label: `Created: ${s.createdCount || 0}`, cls: s.createdCount > 0 ? 'ok' : '' },
+        { label: `Unchanged: ${s.unchangedCount || 0}`, cls: '' },
+        { label: `Unregistered: ${s.unregisteredCount || 0}`, cls: s.unregisteredCount > 0 ? 'warn' : '' }
+      ];
+      items.forEach(item => {
+        const span = document.createElement('span');
+        span.className = 'badge ' + item.cls;
+        span.textContent = item.label;
+        syncEl.appendChild(span);
+      });
+      await loadCatalog();
+    }
+
+    if (data.hint) {
+      hintEl.textContent = data.hint;
+      hintEl.classList.remove('hidden');
+    }
+
+    renderUdpResults(data.devices || []);
+  } catch (e) {
+    status.textContent = 'Error: ' + e.message;
+  } finally {
+    btnScan.disabled = false;
+    btnSync.disabled = false;
+  }
+}
+
+function renderUdpResults(devices) {
+  const table = document.getElementById('udpTable');
+  const tbody = document.getElementById('udpTbody');
+  const empty = document.getElementById('udpEmpty');
+  tbody.innerHTML = '';
+
+  if (!devices.length) {
+    table.classList.add('hidden');
+    empty.classList.remove('hidden');
+    empty.textContent = 'No Tuya UDP broadcasts captured in this window.';
+    return;
+  }
+
+  table.classList.remove('hidden');
+  empty.classList.add('hidden');
+
+  devices.forEach((d, idx) => {
+    const tr = document.createElement('tr');
+    const flags = [
+      `encrypt=${d.encrypt}`,
+      `active=${d.active}`,
+      `ability=${d.ability}`,
+      `token=${d.token}`,
+      `wf_cfg=${d.wf_cfg}`,
+      `pkts=${d.packetsSeen || 1}`
+    ].join(' · ');
+
+    tr.innerHTML = `
+      <td class="mono"><strong>${esc(d.ip)}</strong><br><span style="color:var(--muted)">src: ${esc(d.sourceIp)} · :${esc(d.udpPort)}</span></td>
+      <td class="mono">${esc(d.gwId || '—')}</td>
+      <td><span class="badge">${esc(d.version || '?')}</span><br><span class="mono" style="color:var(--muted)">${esc(d.frameFormat)}</span></td>
+      <td class="mono">${esc(d.productKey || '—')}</td>
+      <td class="mono" style="font-size:0.75rem;color:var(--muted)">${esc(flags)}</td>
+      <td>
+        <details>
+          <summary>Inspect JSON (${Object.keys(d.fields || {}).length} fields)</summary>
+          <pre>${esc(JSON.stringify(d.fields || {}, null, 2))}</pre>
+        </details>
+      </td>
+      <td><button class="small" onclick='prefillFromUdp(${idx})'>Save to Catalog</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+  window._lastUdpDevices = devices;
+}
+
+function prefillFromUdp(idx) {
+  const d = (window._lastUdpDevices || [])[idx];
+  if (!d) return;
+  openNewDeviceForm();
+  document.getElementById('devName').value = 'Tuya Switch ' + (d.ip || d.gwId || '');
+  document.getElementById('devBrand').value = 'Tuya / Aubess';
+  document.getElementById('devProtocol').value = 'tuya_wifi';
+  document.getElementById('devIp').value = d.ip || '';
+  document.getElementById('devExternalId').value = d.gwId || '';
+  document.getElementById('devProductKey').value = d.productKey || '';
+  document.getElementById('devProtocolVersion').value = d.version || '';
+  document.getElementById('devRawJson').value = d.rawJson || JSON.stringify(d.fields || {});
+  document.getElementById('deviceForm').scrollIntoView({ behavior: 'smooth' });
+}
+
+async function runTcpScan() {
+  const btn = document.getElementById('btnTcpScan');
+  const status = document.getElementById('tcpStatus');
+  const subnet = document.getElementById('tcpSubnet').value.trim();
+  const port = parseInt(document.getElementById('tcpPort').value, 10) || 6668;
+  const timeoutMs = parseInt(document.getElementById('tcpTimeout').value, 10) || 350;
+
+  btn.disabled = true;
+  status.textContent = `Scanning ${subnet} TCP port ${port}...`;
+
+  try {
+    const res = await fetch(API_BASE + '/scan/tcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subnet, port, timeoutMs })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'TCP scan failed');
+
+    status.textContent = `Scanned ${data.hostsScanned} hosts in ${data.elapsedMs}ms · Found ${data.deviceCount} open port ${data.port} host(s)`;
+    renderTcpResults(data.devices || []);
+  } catch (e) {
+    status.textContent = 'Error: ' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderTcpResults(devices) {
+  const table = document.getElementById('tcpTable');
+  const tbody = document.getElementById('tcpTbody');
+  const empty = document.getElementById('tcpEmpty');
+  tbody.innerHTML = '';
+
+  if (!devices.length) {
+    table.classList.add('hidden');
+    empty.classList.remove('hidden');
+    empty.textContent = 'No hosts responded on that TCP port.';
+    return;
+  }
+
+  table.classList.remove('hidden');
+  empty.classList.add('hidden');
+
+  devices.forEach((d, idx) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="mono"><strong>${esc(d.ip)}</strong></td>
+      <td class="mono">${esc(d.port)}/tcp</td>
+      <td><span class="badge ok">${esc(d.likelyProtocol)}</span></td>
+      <td class="mono">${esc(d.latencyMs)} ms</td>
+      <td class="mono" style="color:var(--muted)">${esc(d.detectedAt)}</td>
+      <td><button class="small" onclick="prefillFromTcp(${idx})">Save to Catalog</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+  window._lastTcpDevices = devices;
+}
+
+function prefillFromTcp(idx) {
+  const d = (window._lastTcpDevices || [])[idx];
+  if (!d) return;
+  openNewDeviceForm();
+  document.getElementById('devName').value = 'Smart Switch ' + d.ip;
+  document.getElementById('devBrand').value = d.port === 6668 ? 'Aubess / Tuya' : '';
+  document.getElementById('devProtocol').value = d.port === 6668 ? 'tuya_wifi' : 'other';
+  document.getElementById('devIp').value = d.ip;
+  document.getElementById('devRawJson').value = JSON.stringify(d);
+  document.getElementById('deviceForm').scrollIntoView({ behavior: 'smooth' });
+}
+
+async function loadCatalog() {
+  const errEl = document.getElementById('catalogError');
+  errEl.classList.add('hidden');
+  try {
+    const res = await fetch(API_BASE + '/devices');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Failed to load catalog');
+    catalogCache = data.devices || [];
+    renderCatalog();
+  } catch (e) {
+    errEl.textContent = 'Database catalog unavailable: ' + e.message;
+    errEl.classList.remove('hidden');
+  }
+}
+
+function renderCatalog() {
+  const table = document.getElementById('catalogTable');
+  const tbody = document.getElementById('catalogTbody');
+  const empty = document.getElementById('catalogEmpty');
+  tbody.innerHTML = '';
+
+  if (!catalogCache.length) {
+    table.classList.add('hidden');
+    empty.classList.remove('hidden');
+    return;
+  }
+
+  table.classList.remove('hidden');
+  empty.classList.add('hidden');
+
+  catalogCache.forEach(d => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><strong>${esc(d.name)}</strong><br><span style="color:var(--muted)">${esc(d.room || 'Unassigned room')} · ${esc(d.channels || 1)} ch</span></td>
+      <td>${esc(d.brand || '—')} ${esc(d.model || '')}<br><span class="badge">${esc(d.protocol)}</span></td>
+      <td class="mono">${esc(d.ipAddress || '—')}<br><span style="color:var(--muted)">${esc(d.macAddress || '—')}</span></td>
+      <td class="mono">${esc(d.externalId || '—')}<br><span style="color:var(--muted)">v${esc(d.protocolVersion || '?')} · pk: ${esc(d.productKey || '—')}</span></td>
+      <td>${d.hasLocalKey ? '<span class="badge ok">Configured</span>' : '<span class="badge warn">Not set</span>'}</td>
+      <td class="actions">
+        <button class="secondary small" onclick="editDevice(${d.id})">Edit</button>
+        <button class="danger small" onclick="deleteDevice(${d.id})">Delete</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function openNewDeviceForm() {
+  document.getElementById('deviceForm').reset();
+  document.getElementById('devId').value = '';
+  document.getElementById('devChannels').value = '1';
+  document.getElementById('formTitle').textContent = 'Register Device';
+  document.getElementById('deviceForm').classList.remove('hidden');
+}
+
+function editDevice(id) {
+  const d = catalogCache.find(x => x.id === id);
+  if (!d) return;
+  document.getElementById('devId').value = d.id;
+  document.getElementById('devName').value = d.name || '';
+  document.getElementById('devRoom').value = d.room || '';
+  document.getElementById('devBrand').value = d.brand || '';
+  document.getElementById('devModel').value = d.model || '';
+  document.getElementById('devProtocol').value = d.protocol || 'tuya_wifi';
+  document.getElementById('devIp').value = d.ipAddress || '';
+  document.getElementById('devMac').value = d.macAddress || '';
+  document.getElementById('devExternalId').value = d.externalId || '';
+  document.getElementById('devProductKey').value = d.productKey || '';
+  document.getElementById('devProtocolVersion').value = d.protocolVersion || '';
+  document.getElementById('devLocalKey').value = d.localKey || '';
+  document.getElementById('devChannels').value = d.channels || 1;
+  document.getElementById('devNotes').value = d.notes || '';
+  document.getElementById('devRawJson').value = d.rawDiscoveryJson || '';
+  document.getElementById('formTitle').textContent = 'Edit Device #' + d.id;
+  document.getElementById('deviceForm').classList.remove('hidden');
+  document.getElementById('deviceForm').scrollIntoView({ behavior: 'smooth' });
+}
+
+function closeDeviceForm() {
+  document.getElementById('deviceForm').classList.add('hidden');
+}
+
+async function saveDevice(event) {
+  event.preventDefault();
+  const id = document.getElementById('devId').value;
+  const payload = {
+    name: document.getElementById('devName').value.trim(),
+    room: document.getElementById('devRoom').value.trim(),
+    brand: document.getElementById('devBrand').value.trim(),
+    model: document.getElementById('devModel').value.trim(),
+    protocol: document.getElementById('devProtocol').value,
+    ipAddress: document.getElementById('devIp').value.trim(),
+    macAddress: document.getElementById('devMac').value.trim(),
+    externalId: document.getElementById('devExternalId').value.trim(),
+    productKey: document.getElementById('devProductKey').value.trim(),
+    protocolVersion: document.getElementById('devProtocolVersion').value.trim(),
+    localKey: document.getElementById('devLocalKey').value.trim(),
+    channels: parseInt(document.getElementById('devChannels').value, 10) || 1,
+    notes: document.getElementById('devNotes').value.trim(),
+    rawDiscoveryJson: document.getElementById('devRawJson').value.trim()
+  };
+
+  const url = id ? `${API_BASE}/devices/${id}` : `${API_BASE}/devices`;
+  const method = id ? 'PUT' : 'POST';
+
+  const res = await fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    alert('Save failed: ' + (data.message || res.statusText));
+    return;
+  }
+  closeDeviceForm();
+  await loadCatalog();
+}
+
+async function deleteDevice(id) {
+  if (!confirm('Delete device #' + id + ' from catalog?')) return;
+  const res = await fetch(`${API_BASE}/devices/${id}`, { method: 'DELETE' });
+  if (!res.ok) {
+    const data = await res.json();
+    alert('Delete failed: ' + (data.message || res.statusText));
+    return;
+  }
+  await loadCatalog();
+}
+
+checkHealth();
+loadCatalog();
+</script>
+</body>
+</html>

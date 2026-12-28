@@ -8,6 +8,7 @@
 #   3. Sets SELinux container_file_t contexts on bind-mounted directories.
 #   4. Configures /etc/hosts (maps 127.0.0.1 fzlbpms.local for browser access).
 #   5. Installs mkcert, trusts the local CA, and stages HTTPS certs for containers.
+#   6. Configures host firewall rules (firewalld / ufw) for LAN & Smart Home IoT ports.
 #
 # Usage:
 #   cd ansible
@@ -23,6 +24,21 @@
   vars:
     docker_login_user: "{{ ansible_facts.env.SUDO_USER | default(ansible_facts.env.USER) }}"
     fzlbpms_repo_root: "{{ (playbook_dir + '/..') | realpath }}"
+
+    # Host firewall ports opened idempotently by tasks/firewall.yml (--tags firewall)
+    fzlbpms_firewall_ports:
+      - port: "80/tcp"
+        comment: "fzl-nginx HTTP (LAN access)"
+      - port: "443/tcp"
+        comment: "fzl-nginx HTTPS (LAN access)"
+      - port: "9100/tcp"
+        comment: "FZL Smart Home Admin & REST API (direct LAN access)"
+      - port: "6666/udp"
+        comment: "Tuya Local LAN UDP broadcast discovery v3.1"
+      - port: "6667/udp"
+        comment: "Tuya Local LAN UDP broadcast discovery v3.3/v3.4"
+      - port: "7000/udp"
+        comment: "Tuya Local LAN UDP broadcast discovery v3.5"
 
     docker_packages:
       Debian:
@@ -410,6 +426,23 @@
         - https
 
     # ------------------------------------------------------------------
+    # 9b. Host Firewall Rules (LAN & Smart Home IoT Discovery)
+    #
+    # Re-apply just the firewall rules without re-running full setup:
+    #
+    #   ansible-playbook -i ansible/inventory.ini ansible/setup-project.yml \
+    #       --tags firewall -K
+    # ------------------------------------------------------------------
+    - name: Configure host firewall rules for fzlbpms and Smart Home IoT
+      ansible.builtin.include_tasks:
+        file: "{{ playbook_dir }}/tasks/firewall.yml"
+        apply:
+          tags:
+            - firewall
+      tags:
+        - firewall
+
+    # ------------------------------------------------------------------
     # 10. Verification & Summary
     # ------------------------------------------------------------------
     - name: Verify Docker tools are accessible
@@ -446,6 +479,7 @@
           - "  - Docker & Compose v2: Installed and running"
           - "  - /etc/hosts: 127.0.0.1 fzlbpms.local configured"
           - "  - SSL Certs: mkcert trusted on host and staged for containers"
+          - "  - Firewall: LAN & Smart Home IoT ports configured (tag: firewall)"
           - "=================================================================="
           - "{{ docker_group_note }}"
           - "=================================================================="

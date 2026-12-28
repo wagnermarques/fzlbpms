@@ -1,0 +1,105 @@
+---
+# =============================================================================
+# tasks/firewall.yml — Idempotent host firewall rules for fzlbpms & Smart Home
+#
+# Included by setup-project.yml (section 10) with tag `firewall`:
+#   ansible-playbook -i ansible/inventory.ini ansible/setup-project.yml \
+#       --tags firewall -K
+#
+# Supports:
+#   - Fedora / RedHat: firewalld (when service is active)
+#   - Debian / Ubuntu: ufw (when installed and active)
+#
+# Uses only ansible.builtin modules (no external collections required) and
+# applies both runtime and permanent rules idempotently.
+# =============================================================================
+
+# ------------------------------------------------------------------
+# 1. Fedora / RedHat — firewalld
+# ------------------------------------------------------------------
+- name: Check whether firewalld is active
+  become: true
+  ansible.builtin.command: systemctl is-active firewalld
+  register: fzlbpms_firewalld_active
+  changed_when: false
+  failed_when: false
+  when: ansible_facts.os_family == "RedHat"
+
+- name: Read current permanent firewalld ports
+  become: true
+  ansible.builtin.command: firewall-cmd --permanent --list-ports
+  register: fzlbpms_firewalld_perm_ports
+  changed_when: false
+  when:
+    - ansible_facts.os_family == "RedHat"
+    - (fzlbpms_firewalld_active.rc | default(1)) == 0
+
+- name: Read current runtime firewalld ports
+  become: true
+  ansible.builtin.command: firewall-cmd --list-ports
+  register: fzlbpms_firewalld_runtime_ports
+  changed_when: false
+  when:
+    - ansible_facts.os_family == "RedHat"
+    - (fzlbpms_firewalld_active.rc | default(1)) == 0
+
+- name: Open required permanent ports in firewalld
+  become: true
+  ansible.builtin.command: "firewall-cmd --permanent --add-port={{ item.port }}"
+  loop: "{{ fzlbpms_firewall_ports }}"
+  loop_control:
+    label: "{{ item.port }} ({{ item.comment }})"
+  when:
+    - ansible_facts.os_family == "RedHat"
+    - (fzlbpms_firewalld_active.rc | default(1)) == 0
+    - item.port not in (fzlbpms_firewalld_perm_ports.stdout | default('')).split()
+
+- name: Open required runtime ports in firewalld
+  become: true
+  ansible.builtin.command: "firewall-cmd --add-port={{ item.port }}"
+  loop: "{{ fzlbpms_firewall_ports }}"
+  loop_control:
+    label: "{{ item.port }} ({{ item.comment }})"
+  when:
+    - ansible_facts.os_family == "RedHat"
+    - (fzlbpms_firewalld_active.rc | default(1)) == 0
+    - item.port not in (fzlbpms_firewalld_runtime_ports.stdout | default('')).split()
+
+- name: Report firewalld configuration state
+  ansible.builtin.debug:
+    msg: >-
+      {{ "firewalld configured for ports: " ~ (fzlbpms_firewall_ports | map(attribute='port') | join(', '))
+         if (fzlbpms_firewalld_active.rc | default(1)) == 0
+         else "firewalld is not active — skipped firewalld port configuration." }}
+  when: ansible_facts.os_family == "RedHat"
+
+# ------------------------------------------------------------------
+# 2. Debian / Ubuntu — ufw
+# ------------------------------------------------------------------
+- name: Check whether ufw is active
+  become: true
+  ansible.builtin.command: ufw status
+  register: fzlbpms_ufw_status
+  changed_when: false
+  failed_when: false
+  when: ansible_facts.os_family == "Debian"
+
+- name: Open required ports in ufw (when active)
+  become: true
+  ansible.builtin.command: "ufw allow {{ item.port }} comment '{{ item.comment }}'"
+  loop: "{{ fzlbpms_firewall_ports }}"
+  loop_control:
+    label: "{{ item.port }} ({{ item.comment }})"
+  when:
+    - ansible_facts.os_family == "Debian"
+    - (fzlbpms_ufw_status.rc | default(1)) == 0
+    - "'Status: active' in (fzlbpms_ufw_status.stdout | default(''))"
+    - item.port not in (fzlbpms_ufw_status.stdout | default(''))
+
+- name: Report ufw configuration state
+  ansible.builtin.debug:
+    msg: >-
+      {{ "ufw configured for ports: " ~ (fzlbpms_firewall_ports | map(attribute='port') | join(', '))
+         if ((fzlbpms_ufw_status.rc | default(1)) == 0 and 'Status: active' in (fzlbpms_ufw_status.stdout | default('')))
+         else "ufw is not installed or inactive — skipped ufw port configuration." }}
+  when: ansible_facts.os_family == "Debian"

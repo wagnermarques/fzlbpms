@@ -122,6 +122,11 @@ export class AppsHomeView {
       description: 'Painel administrativo de automação residencial (Apache Karaf / Camel) — descoberta local LAN (Tuya UDP 6666/6667/7000 e TCP 6668) e catálogo de dispositivos Wi-Fi/Zigbee no PostgreSQL. Protegido via Keycloak SSO (oauth2-proxy).',
       processes: [
         {
+          name: 'Smart Home PWA (fzl-fund-ui)',
+          url: '/smarthome-pwa/',
+          description: 'Frontend PWA (bundle smarthome-pwa) baseado no appshell fzl-fund-ui.',
+        },
+        {
           name: 'Healthcheck da API (smarthome)',
           url: '/smarthome/health',
           description: 'Verifica o status do bundle OSGi smarthome no Apache Karaf.',

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FZL Smart Home — PWA</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#0284c7" />
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f1f5f9; --muted:#94a3b8; --accent:#0284c7; --accent2:#38bdf8; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
+    header { background:var(--card); border-bottom:1px solid var(--border); padding:14px 20px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    header h1 { margin:0; font-size:1.15rem; display:flex; align-items:center; gap:10px; }
+    header img { width:28px; height:28px; }
+    main { max-width:960px; margin:0 auto; padding:20px; }
+    .notice { background:#0c4a6e; border:1px solid #0284c7; color:#e0f2fe; padding:12px 14px; border-radius:10px; font-size:0.86rem; margin-bottom:18px; }
+    .notice code { background:rgba(0,0,0,0.28); padding:2px 6px; border-radius:4px; font-family:ui-monospace,monospace; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:14px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
+    .card h2 { margin:0 0 6px; font-size:1rem; }
+    .meta { color:var(--muted); font-size:0.8rem; font-family:ui-monospace,monospace; }
+    .badge { display:inline-block; margin-top:8px; font-size:0.72rem; padding:2px 8px; border-radius:999px; background:#0c4a6e; color:#bae6fd; }
+    button, a.btn { background:var(--accent); color:#fff; border:none; border-radius:8px; padding:8px 14px; font-size:0.85rem; cursor:pointer; text-decoration:none; display:inline-block; }
+    a.btn.secondary { background:transparent; border:1px solid var(--border); color:var(--text); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><img src="./favicon.svg" alt="" /> FZL Smart Home PWA</h1>
+    <div>
+      <a class="btn secondary" href="/smarthome/admin">Admin</a>
+      <button onclick="load()">Atualizar</button>
+    </div>
+  </header>
+  <main>
+    <div class="notice">
+      Bundle <strong>smarthome-pwa</strong> ativo no Apache Karaf!
+      Para compilar a interface completa com o appshell <code>fzl-fund-ui</code> (Lit + Material 3 + i18n + acessibilidade),
+      execute: <code>cd src-projects/karaf_bundles/blueprint-osgi-camel-bundles/smarthome-pwa/frontend &amp;&amp; npm install &amp;&amp; npm run build</code>
+      e depois <code>mvn clean install</code> no bundle.
+    </div>
+    <div id="grid" class="grid"></div>
+  </main>
+  <script>
+    async function load() {
+      const grid = document.getElementById('grid');
+      grid.innerHTML = '<div class="meta">Carregando dispositivos...</div>';
+      try {
+        const res = await fetch('/smarthome/devices', { cache: 'no-store' });
+        const data = await res.json();
+        const devices = data.devices || [];
+        if (!devices.length) {
+          grid.innerHTML = '<div class="meta">Nenhum dispositivo cadastrado ainda.</div>';
+          return;
+        }
+        grid.innerHTML = devices.map(d => `
+          <div class="card">
+            <h2>${d.name}</h2>
+            <div class="meta">${d.room || 'Sem cômodo'} · ${d.protocol}</div>
+            <div class="meta">IP: ${d.ipAddress || '—'} · MAC: ${d.macAddress || '—'}</div>
+            <span class="badge">${d.hasLocalKey ? 'Local Key OK' : 'Local Key pendente'}</span>
+          </div>
+        `).join('');
+      } catch (e) {
+        grid.innerHTML = '<div class="meta">Erro ao carregar /smarthome/devices: ' + e.message + '</div>';
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

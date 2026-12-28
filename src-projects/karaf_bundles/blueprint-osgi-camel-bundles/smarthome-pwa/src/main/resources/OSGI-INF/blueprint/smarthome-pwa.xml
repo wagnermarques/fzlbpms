@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  FZL Smart Home PWA - Embedded Frontend Bundle powered by fzl-fund-ui
+  (Apache Camel OSGi Blueprint Bundle).
+
+  Internal Jetty Port : 9101 (exposed via FZL_KARAF_SMARTHOME_PWA_PORT=9101)
+  Proxy Nginx         : /smarthome-pwa/ -> http://fzl-karaf-camel-integration:9101/fzlbpms/smarthome-pwa/
+  Backend API         : /smarthome/ (served by the smarthome bundle on port 9100)
+  Static Web Root     : src/main/resources/web/ (output of frontend Vite build)
+-->
+<blueprint xmlns="http://www.osgi.org/xmlns/blueprint/v1.0.0"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="
+		http://www.osgi.org/xmlns/blueprint/v1.0.0
+			https://www.osgi.org/xmlns/blueprint/v1.0.0/blueprint.xsd
+		http://camel.apache.org/schema/blueprint
+			http://camel.apache.org/schema/blueprint/camel-blueprint.xsd">
+
+	<bean id="staticWebProcessor" class="fzlbpms.smarthomepwa.StaticWebProcessor" />
+
+	<camelContext id="smarthomePwaContext"
+		xmlns="http://camel.apache.org/schema/blueprint">
+
+		<route id="route-smarthome-pwa-health">
+			<from uri="jetty:http://0.0.0.0:9101/fzlbpms/smarthome-pwa/health?httpMethodRestrict=GET" />
+			<removeHeaders pattern="*" />
+			<setHeader name="CamelHttpResponseCode">
+				<constant>200</constant>
+			</setHeader>
+			<setHeader name="Content-Type">
+				<constant>application/json; charset=UTF-8</constant>
+			</setHeader>
+			<setBody>
+				<constant>{"status":"ok","bundle":"smarthome-pwa","version":"1.0.0","appshell":"fzl-fund-ui"}</constant>
+			</setBody>
+		</route>
+
+		<route id="route-smarthome-pwa-static">
+			<from uri="jetty:http://0.0.0.0:9101/fzlbpms/smarthome-pwa?matchOnUriPrefix=true&amp;httpMethodRestrict=GET,HEAD" />
+			<to uri="bean:staticWebProcessor?method=serve" />
+		</route>
+
+	</camelContext>
+
+</blueprint>

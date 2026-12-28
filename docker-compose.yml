@@ -270,6 +270,8 @@ services:
       - "${FZL_KARAF_CAMERAS_PORT:-9099}:9099"
       # Smart Home Administrative UI, LAN/UDP Discovery & Device Catalog (smarthome bundle)
       - "${FZL_KARAF_SMARTHOME_PORT:-9100}:9100"
+      # Smart Home PWA Frontend (fzl-fund-ui appshell bundle)
+      - "${FZL_KARAF_SMARTHOME_PWA_PORT:-9101}:9101"
       # Tuya Local LAN UDP broadcast discovery ports (v3.1=6666, v3.3/3.4=6667, v3.5=7000)
       - "6666:6666/udp"
       - "6667:6667/udp"

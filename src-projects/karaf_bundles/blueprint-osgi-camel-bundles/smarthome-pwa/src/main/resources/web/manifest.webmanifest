@@ -1,0 +1,17 @@
+{
+  "name": "FZL Smart Home",
+  "short_name": "Smart Home",
+  "description": "Controle residencial local e remoto sobre Apache Karaf / Camel (fzl-fund-ui)",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0284c7",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

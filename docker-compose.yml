@@ -272,10 +272,11 @@ services:
       - "${FZL_KARAF_SMARTHOME_PORT:-9100}:9100"
       # Smart Home PWA Frontend (fzl-fund-ui appshell bundle)
       - "${FZL_KARAF_SMARTHOME_PWA_PORT:-9101}:9101"
-      # Tuya Local LAN UDP broadcast discovery ports (v3.1=6666, v3.3/3.4=6667, v3.5=7000)
-      - "6666:6666/udp"
-      - "6667:6667/udp"
-      - "7000:7000/udp"
+      # Localhost-only unicast targets fed by fzl-tuya-udp-relay (network_mode: host)
+      # so 255.255.255.255 LAN broadcasts reach Karaf reliably across Docker bridge NAT.
+      - "127.0.0.1:16666:6666/udp"
+      - "127.0.0.1:16667:6667/udp"
+      - "127.0.0.1:17000:7000/udp"
     environment:
       # Host is already NTP-synced and set to America/Sao_Paulo. Containers
       # share the host's clock but default to UTC for timezone *rendering*
@@ -990,6 +991,19 @@ services:
       - "192.168.3.79:53:53/tcp"
     networks:
       - fzl-network
+
+  # Host-networked UDP broadcast relay for Tuya local discovery (6666/6667/7000).
+  # Reuses the already-built Karaf image (which includes python3) with zero extra pull.
+  fzl-tuya-udp-relay:
+    image: fzlbpms-fzl-karaf-camel-integration
+    container_name: fzl-tuya-udp-relay
+    restart: unless-stopped
+    network_mode: host
+    entrypoint: ["python3", "/relay.py"]
+    volumes:
+      - ./containers/fzl-tuya-udp-relay/relay.py:/relay.py:ro
+    depends_on:
+      - fzl-karaf-camel-integration
 
 networks:
   fzl-network:

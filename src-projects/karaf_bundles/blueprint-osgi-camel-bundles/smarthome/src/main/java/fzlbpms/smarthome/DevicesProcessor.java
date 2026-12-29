@@ -22,7 +22,7 @@ public class DevicesProcessor {
 	public void listDevices(Exchange exchange) throws SQLException {
 		List<Map<String, Object>> devices = new ArrayList<>();
 		String sql = "SELECT id, name, room, brand, model, protocol, ip_address, mac_address, "
-				+ "external_id, product_key, protocol_version, local_key, channels, notes, "
+				+ "external_id, product_key, protocol_version, local_key, channels, last_state, last_state_at, notes, "
 				+ "raw_discovery_json, created_at, updated_at "
 				+ "FROM smarthome_devices ORDER BY room ASC, name ASC, id ASC";
 		try (Connection conn = db.getConnection();
@@ -41,7 +41,7 @@ public class DevicesProcessor {
 	public void getDevice(Exchange exchange) throws SQLException {
 		int id = parseId(exchange);
 		String sql = "SELECT id, name, room, brand, model, protocol, ip_address, mac_address, "
-				+ "external_id, product_key, protocol_version, local_key, channels, notes, "
+				+ "external_id, product_key, protocol_version, local_key, channels, last_state, last_state_at, notes, "
 				+ "raw_discovery_json, created_at, updated_at "
 				+ "FROM smarthome_devices WHERE id = ?";
 		try (Connection conn = db.getConnection();
@@ -70,7 +70,7 @@ public class DevicesProcessor {
 				+ "product_key, protocol_version, local_key, channels, notes, raw_discovery_json"
 				+ ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
 				+ "RETURNING id, name, room, brand, model, protocol, ip_address, mac_address, "
-				+ "external_id, product_key, protocol_version, local_key, channels, notes, "
+				+ "external_id, product_key, protocol_version, local_key, channels, last_state, last_state_at, notes, "
 				+ "raw_discovery_json, created_at, updated_at";
 
 		try (Connection conn = db.getConnection();
@@ -99,7 +99,7 @@ public class DevicesProcessor {
 				+ "local_key = ?, channels = ?, notes = ?, raw_discovery_json = ?, updated_at = NOW() "
 				+ "WHERE id = ? "
 				+ "RETURNING id, name, room, brand, model, protocol, ip_address, mac_address, "
-				+ "external_id, product_key, protocol_version, local_key, channels, notes, "
+				+ "external_id, product_key, protocol_version, local_key, channels, last_state, last_state_at, notes, "
 				+ "raw_discovery_json, created_at, updated_at";
 
 		try (Connection conn = db.getConnection();
@@ -130,6 +130,75 @@ public class DevicesProcessor {
 		body.put("deleted", true);
 		body.put("id", id);
 		Http.sendJson(exchange, 200, body);
+	}
+
+	/**
+	 * Partial update endpoint (PATCH /devices/{id}) so UIs can quickly rename a
+	 * device, change its room, update its localKey, etc. without resending all fields.
+	 */
+	public void patchDevice(Exchange exchange) throws SQLException {
+		int id = parseId(exchange);
+		Map<String, Object> payload = parsePayload(exchange);
+
+		String selectSql = "SELECT name, room, brand, model, protocol, ip_address, mac_address, "
+				+ "external_id, product_key, protocol_version, local_key, channels, notes, raw_discovery_json "
+				+ "FROM smarthome_devices WHERE id = ?";
+		Map<String, Object> current = new LinkedHashMap<>();
+		try (Connection conn = db.getConnection();
+				PreparedStatement ps = conn.prepareStatement(selectSql)) {
+			ps.setInt(1, id);
+			try (ResultSet rs = ps.executeQuery()) {
+				if (!rs.next()) {
+					throw Http.notFound("Device not found: " + id);
+				}
+				current.put("name", nullSafe(rs.getString("name")));
+				current.put("room", nullSafe(rs.getString("room")));
+				current.put("brand", nullSafe(rs.getString("brand")));
+				current.put("model", nullSafe(rs.getString("model")));
+				current.put("protocol", nullSafe(rs.getString("protocol")));
+				current.put("ipAddress", nullSafe(rs.getString("ip_address")));
+				current.put("macAddress", nullSafe(rs.getString("mac_address")));
+				current.put("externalId", nullSafe(rs.getString("external_id")));
+				current.put("productKey", nullSafe(rs.getString("product_key")));
+				current.put("protocolVersion", nullSafe(rs.getString("protocol_version")));
+				current.put("localKey", nullSafe(rs.getString("local_key")));
+				current.put("channels", rs.getInt("channels"));
+				current.put("notes", nullSafe(rs.getString("notes")));
+				current.put("rawDiscoveryJson", nullSafe(rs.getString("raw_discovery_json")));
+			}
+		}
+
+		for (Map.Entry<String, Object> entry : payload.entrySet()) {
+			if (current.containsKey(entry.getKey())) {
+				current.put(entry.getKey(), entry.getValue());
+			}
+		}
+
+		String name = str(current.get("name"));
+		if (name.isEmpty()) {
+			throw Http.badRequest("Field 'name' cannot be empty.");
+		}
+		String protocol = str(current.get("protocol"));
+		if (protocol.isEmpty()) protocol = "tuya_wifi";
+
+		String updateSql = "UPDATE smarthome_devices SET "
+				+ "name = ?, room = ?, brand = ?, model = ?, protocol = ?, ip_address = ?, "
+				+ "mac_address = ?, external_id = ?, product_key = ?, protocol_version = ?, "
+				+ "local_key = ?, channels = ?, notes = ?, raw_discovery_json = ?, updated_at = NOW() "
+				+ "WHERE id = ? "
+				+ "RETURNING id, name, room, brand, model, protocol, ip_address, mac_address, "
+				+ "external_id, product_key, protocol_version, local_key, channels, last_state, last_state_at, notes, "
+				+ "raw_discovery_json, created_at, updated_at";
+
+		try (Connection conn = db.getConnection();
+				PreparedStatement ps = conn.prepareStatement(updateSql)) {
+			bindDeviceParams(ps, current, name, protocol);
+			ps.setInt(15, id);
+			try (ResultSet rs = ps.executeQuery()) {
+				rs.next();
+				Http.sendJson(exchange, 200, mapRow(rs));
+			}
+		}
 	}
 
 	/**
@@ -332,6 +401,10 @@ public class DevicesProcessor {
 		row.put("localKey", localKey);
 		row.put("hasLocalKey", !localKey.isEmpty());
 		row.put("channels", rs.getInt("channels"));
+		String lastState = nullSafe(rs.getString("last_state"));
+		row.put("lastState", lastState.isEmpty() ? "unknown" : lastState);
+		Timestamp lastStateAt = rs.getTimestamp("last_state_at");
+		row.put("lastStateAt", lastStateAt != null ? lastStateAt.toInstant().toString() : null);
 		row.put("notes", nullSafe(rs.getString("notes")));
 		row.put("rawDiscoveryJson", nullSafe(rs.getString("raw_discovery_json")));
 		Timestamp createdAt = rs.getTimestamp("created_at");

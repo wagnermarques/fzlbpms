@@ -20,11 +20,22 @@
 	<bean id="errorResponder" class="fzlbpms.smarthome.ErrorResponder" />
 	<bean id="tuyaUdpScanner" class="fzlbpms.smarthome.TuyaUdpScanner" />
 	<bean id="lanTcpScanner" class="fzlbpms.smarthome.LanTcpScanner" />
+	<bean id="tuyaTcpClient" class="fzlbpms.smarthome.TuyaTcpClient" />
 
 	<bean id="adminUiProcessor" class="fzlbpms.smarthome.AdminUiProcessor" />
 
 	<bean id="devicesProcessor" class="fzlbpms.smarthome.DevicesProcessor">
 		<property name="db" ref="db" />
+	</bean>
+
+	<bean id="deviceControlProcessor" class="fzlbpms.smarthome.DeviceControlProcessor">
+		<property name="db" ref="db" />
+		<property name="tuyaClient" ref="tuyaTcpClient" />
+	</bean>
+
+	<bean id="scheduleService" class="fzlbpms.smarthome.ScheduleService" init-method="start" destroy-method="stop">
+		<property name="db" ref="db" />
+		<property name="controlProcessor" ref="deviceControlProcessor" />
 	</bean>
 
 	<bean id="discoveryProcessor" class="fzlbpms.smarthome.DiscoveryProcessor">
@@ -97,8 +108,33 @@
 			<put path="/devices/{id}" consumes="application/json">
 				<to uri="bean:devicesProcessor?method=updateDevice" />
 			</put>
+			<patch path="/devices/{id}" consumes="application/json">
+				<to uri="bean:devicesProcessor?method=patchDevice" />
+			</patch>
 			<delete path="/devices/{id}">
 				<to uri="bean:devicesProcessor?method=deleteDevice" />
+			</delete>
+
+			<!-- Direct Device Control (ON / OFF / TOGGLE) -->
+			<post path="/devices/{id}/state" consumes="application/json">
+				<to uri="bean:deviceControlProcessor?method=setStateEndpoint" />
+			</post>
+
+			<!-- Cron Schedules -->
+			<get path="/schedules">
+				<to uri="bean:scheduleService?method=listAllSchedules" />
+			</get>
+			<get path="/devices/{id}/schedules">
+				<to uri="bean:scheduleService?method=listDeviceSchedules" />
+			</get>
+			<post path="/devices/{id}/schedules" consumes="application/json">
+				<to uri="bean:scheduleService?method=createSchedule" />
+			</post>
+			<put path="/schedules/{scheduleId}" consumes="application/json">
+				<to uri="bean:scheduleService?method=updateSchedule" />
+			</put>
+			<delete path="/schedules/{scheduleId}">
+				<to uri="bean:scheduleService?method=deleteSchedule" />
 			</delete>
 		</rest>
 

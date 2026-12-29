@@ -8,66 +8,926 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#0284c7" />
   <style>
-    :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f1f5f9; --muted:#94a3b8; --accent:#0284c7; --accent2:#38bdf8; }
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-alt: #162032;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #0284c7;
+      --accent-hover: #0369a1;
+      --on: #16a34a;
+      --on-hover: #15803d;
+      --off: #dc2626;
+      --off-hover: #b91c1c;
+      --warn: #d97706;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
     * { box-sizing: border-box; }
-    body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
-    header { background:var(--card); border-bottom:1px solid var(--border); padding:14px 20px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
-    header h1 { margin:0; font-size:1.15rem; display:flex; align-items:center; gap:10px; }
-    header img { width:28px; height:28px; }
-    main { max-width:960px; margin:0 auto; padding:20px; }
-    .notice { background:#0c4a6e; border:1px solid #0284c7; color:#e0f2fe; padding:12px 14px; border-radius:10px; font-size:0.86rem; margin-bottom:18px; }
-    .notice code { background:rgba(0,0,0,0.28); padding:2px 6px; border-radius:4px; font-family:ui-monospace,monospace; }
-    .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:14px; }
-    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
-    .card h2 { margin:0 0 6px; font-size:1rem; }
-    .meta { color:var(--muted); font-size:0.8rem; font-family:ui-monospace,monospace; }
-    .badge { display:inline-block; margin-top:8px; font-size:0.72rem; padding:2px 8px; border-radius:999px; background:#0c4a6e; color:#bae6fd; }
-    button, a.btn { background:var(--accent); color:#fff; border:none; border-radius:8px; padding:8px 14px; font-size:0.85rem; cursor:pointer; text-decoration:none; display:inline-block; }
-    a.btn.secondary { background:transparent; border:1px solid var(--border); color:var(--text); }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    header img { width: 28px; height: 28px; }
+    main { max-width: 1120px; margin: 0 auto; padding: 18px 18px 64px; }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .toolbar input, .toolbar select {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font: inherit;
+      font-size: 0.9rem;
+    }
+    .toolbar input { flex: 1 1 220px; }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      max-width: 420px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: #0c4a6e;
+      border: 1px solid #38bdf8;
+      color: #f0f9ff;
+      font-size: 0.88rem;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      z-index: 100;
+      display: none;
+    }
+    .toast.show { display: block; }
+    .toast.ok { background: #14532d; border-color: #22c55e; }
+    .toast.err { background: #7f1d1d; border-color: #ef4444; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .card h2 { margin: 0; font-size: 1.05rem; }
+    .room-label { color: var(--muted); font-size: 0.82rem; margin-top: 2px; }
+    .meta {
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-family: var(--mono);
+      line-height: 1.5;
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 6px; }
+    .badge {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #0c4a6e;
+      color: #bae6fd;
+      border: 1px solid #0284c7;
+      font-weight: 600;
+    }
+    .badge.on { background: #14532d; color: #bbf7d0; border-color: #16a34a; }
+    .badge.off { background: #3f1d1d; color: #fecaca; border-color: #991b1b; }
+    .badge.warn { background: #78350f; color: #fde68a; border-color: #d97706; }
+
+    .power-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 2px;
+    }
+    .secondary-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    button, a.btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 13px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    button:hover:not(:disabled), a.btn:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.btn-on { background: var(--on); }
+    button.btn-on:hover:not(:disabled) { background: var(--on-hover); }
+    button.btn-off { background: var(--off); }
+    button.btn-off:hover:not(:disabled) { background: var(--off-hover); }
+    button.secondary, a.btn.secondary {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-weight: 500;
+    }
+    button.secondary:hover:not(:disabled), a.btn.secondary:hover { background: #334155; }
+    button.small { padding: 5px 10px; font-size: 0.78rem; }
+
+    /* Modal */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.75);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .backdrop.open { display: flex; }
+    .modal {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 560px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 18px 20px;
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .modal-header h3 { margin: 0; font-size: 1.08rem; }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 12px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .field input, .field select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font: inherit;
+      font-size: 0.9rem;
+    }
+    .field-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 10px;
+    }
+    .days-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 4px 0 8px;
+    }
+    .day-pill {
+      padding: 5px 10px;
+      font-size: 0.76rem;
+      border-radius: 999px;
+      background: var(--bg);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .day-pill.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: #38bdf8;
+    }
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .schedule-item {
+      background: var(--card-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .schedule-meta { font-family: var(--mono); font-size: 0.76rem; color: var(--muted); }
+    .schedule-phrase { font-size: 0.84rem; color: #e0f2fe; margin: 3px 0; }
+    .cron-preview {
+      background: #0c4a6e;
+      border: 1px solid #0284c7;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin: 8px 0 12px;
+      font-size: 0.85rem;
+      color: #f0f9ff;
+    }
+    .cron-preview.warn {
+      background: #78350f;
+      border-color: #f59e0b;
+      color: #fef3c7;
+    }
+    .cron-preview.err {
+      background: #7f1d1d;
+      border-color: #ef4444;
+      color: #fecaca;
+    }
+    .cron-next {
+      margin-top: 6px;
+      font-size: 0.76rem;
+      font-family: var(--mono);
+      color: #bae6fd;
+    }
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .divider {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 16px 0;
+    }
+    .empty {
+      color: var(--muted);
+      font-size: 0.88rem;
+      padding: 20px;
+      text-align: center;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
   </style>
 </head>
 <body>
   <header>
     <h1><img src="./favicon.svg" alt="" /> FZL Smart Home PWA</h1>
-    <div>
-      <a class="btn secondary" href="/smarthome/admin">Admin</a>
-      <button onclick="load()">Atualizar</button>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <a class="btn secondary" href="/smarthome/admin">Admin &amp; Discovery</a>
+      <button onclick="loadDevices()">Atualizar</button>
     </div>
   </header>
+
   <main>
-    <div class="notice">
-      Bundle <strong>smarthome-pwa</strong> ativo no Apache Karaf!
-      Para compilar a interface completa com o appshell <code>fzl-fund-ui</code> (Lit + Material 3 + i18n + acessibilidade),
-      execute: <code>cd src-projects/karaf_bundles/blueprint-osgi-camel-bundles/smarthome-pwa/frontend &amp;&amp; npm install &amp;&amp; npm run build</code>
-      e depois <code>mvn clean install</code> no bundle.
+    <div class="toolbar">
+      <input id="searchInput" type="search" placeholder="Filtrar por nome, cômodo, IP ou MAC..." oninput="renderDevices()" />
+      <select id="roomFilter" onchange="renderDevices()">
+        <option value="">Todos os cômodos</option>
+      </select>
     </div>
+
     <div id="grid" class="grid"></div>
   </main>
+
+  <!-- EDIT DEVICE MODAL -->
+  <div id="editBackdrop" class="backdrop" onclick="if(event.target===this) closeEditModal()">
+    <form class="modal" onsubmit="saveDeviceEdit(event)">
+      <div class="modal-header">
+        <h3>Editar Dispositivo</h3>
+        <button type="button" class="secondary small" onclick="closeEditModal()">Fechar</button>
+      </div>
+      <input type="hidden" id="editId" />
+      <div class="field">
+        <span>Nome amigável *</span>
+        <input id="editName" required placeholder="Ex: Luz da Sala" />
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <span>Cômodo</span>
+          <input id="editRoom" placeholder="Ex: Sala de Estar" list="roomSuggestions" />
+          <datalist id="roomSuggestions"></datalist>
+        </div>
+        <div class="field">
+          <span>Canais</span>
+          <input id="editChannels" type="number" min="1" max="8" value="1" />
+        </div>
+      </div>
+      <div class="field">
+        <span>Local Key (Tuya 16 chars — necessária para ligar/desligar localmente)</span>
+        <input id="editLocalKey" placeholder="Cole aqui a local_key de 16 caracteres" autocomplete="off" />
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <span>IP (LAN)</span>
+          <input id="editIp" placeholder="192.168.3.x" />
+        </div>
+        <div class="field">
+          <span>Virtual ID (gwId)</span>
+          <input id="editExternalId" placeholder="eb..." />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="secondary" onclick="closeEditModal()">Cancelar</button>
+        <button type="submit">Salvar</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- CRON SCHEDULES MODAL -->
+  <div id="cronBackdrop" class="backdrop" onclick="if(event.target===this) closeCronModal()">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="cronTitle">Agendamentos (Cron)</h3>
+        <button type="button" class="secondary small" onclick="closeCronModal()">Fechar</button>
+      </div>
+
+      <div id="scheduleList"></div>
+      <hr class="divider" />
+
+      <form onsubmit="createSchedule(event)">
+        <h4 style="margin:0 0 10px; font-size:0.95rem;">Novo Agendamento</h4>
+        <div class="presets">
+          <button type="button" class="secondary small" onclick="applyPreset('0 0 * * *','OFF','Desligar à meia-noite', 0)">00:00 Desligar</button>
+          <button type="button" class="secondary small" onclick="applyPreset('0 3,4,5 * * *','ON','Ciclo 03h/04h/05h (15 min)', 15)">03/04/05h por 15 min</button>
+          <button type="button" class="secondary small" onclick="applyPreset('0 18 * * *','ON','Ligar às 18:00', 0)">18:00 Ligar</button>
+          <button type="button" class="secondary small" onclick="applyPreset('0 23 * * *','OFF','Desligar às 23:00', 0)">23:00 Desligar</button>
+          <button type="button" class="secondary small" onclick="applyPreset('0 7 * * 1-5','ON','Seg-Sex 07:00', 0)">Seg-Sex 07:00</button>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <span>Descrição</span>
+            <input id="cronLabel" placeholder="Ex: Acender ao anoitecer" />
+          </div>
+          <div class="field">
+            <span>Ação</span>
+            <select id="cronAction" onchange="updateCronPreview()">
+              <option value="ON">Ligar (ON)</option>
+              <option value="OFF">Desligar (OFF)</option>
+              <option value="TOGGLE">Alternar (TOGGLE)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <span>Hora(s) (ex: 18 ou 3,4,5)</span>
+            <input id="cronHour" type="text" value="18" placeholder="Ex: 3,4,5" oninput="buildCronFromUi()" />
+          </div>
+          <div class="field">
+            <span>Minuto</span>
+            <input id="cronMinute" type="number" min="0" max="59" value="0" oninput="buildCronFromUi()" />
+          </div>
+          <div class="field">
+            <span>Desligar após (min, 0 = não)</span>
+            <input id="cronDurationMin" type="number" min="0" max="59" value="0" oninput="updateCronPreview()" />
+          </div>
+          <div class="field">
+            <span>Canal</span>
+            <input id="cronChannel" type="number" min="1" max="8" value="1" />
+          </div>
+        </div>
+
+        <div class="field">
+          <span>Dias da semana</span>
+          <div class="days-row" id="daysRow">
+            <button type="button" class="day-pill active" data-dow="0" onclick="toggleDay(this)">Dom</button>
+            <button type="button" class="day-pill active" data-dow="1" onclick="toggleDay(this)">Seg</button>
+            <button type="button" class="day-pill active" data-dow="2" onclick="toggleDay(this)">Ter</button>
+            <button type="button" class="day-pill active" data-dow="3" onclick="toggleDay(this)">Qua</button>
+            <button type="button" class="day-pill active" data-dow="4" onclick="toggleDay(this)">Qui</button>
+            <button type="button" class="day-pill active" data-dow="5" onclick="toggleDay(this)">Sex</button>
+            <button type="button" class="day-pill active" data-dow="6" onclick="toggleDay(this)">Sáb</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span>Expressão Cron (avançado: minuto hora dia-mês mês dia-semana)</span>
+          <input id="cronExpr" class="mono" style="font-family:var(--mono);" value="0 18 * * *" required oninput="updateCronPreview()" />
+        </div>
+
+        <div id="cronPreview" class="cron-preview"></div>
+
+        <div class="modal-footer">
+          <button type="button" class="secondary" onclick="closeCronModal()">Fechar</button>
+          <button type="submit">+ Adicionar Agendamento</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
   <script>
-    async function load() {
+    let allDevices = [];
+    let activeCronDeviceId = null;
+    let toastTimer = null;
+
+    function esc(v) {
+      return String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(msg, kind = '') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'toast show ' + kind;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.className = 'toast'; }, 4500);
+    }
+
+    async function loadDevices() {
       const grid = document.getElementById('grid');
-      grid.innerHTML = '<div class="meta">Carregando dispositivos...</div>';
       try {
         const res = await fetch('/smarthome/devices', { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
-        const devices = data.devices || [];
-        if (!devices.length) {
-          grid.innerHTML = '<div class="meta">Nenhum dispositivo cadastrado ainda.</div>';
-          return;
-        }
-        grid.innerHTML = devices.map(d => `
-          <div class="card">
-            <h2>${d.name}</h2>
-            <div class="meta">${d.room || 'Sem cômodo'} · ${d.protocol}</div>
-            <div class="meta">IP: ${d.ipAddress || '—'} · MAC: ${d.macAddress || '—'}</div>
-            <span class="badge">${d.hasLocalKey ? 'Local Key OK' : 'Local Key pendente'}</span>
-          </div>
-        `).join('');
+        allDevices = data.devices || [];
+        updateRoomFilter();
+        renderDevices();
       } catch (e) {
-        grid.innerHTML = '<div class="meta">Erro ao carregar /smarthome/devices: ' + e.message + '</div>';
+        grid.innerHTML = `<div class="empty">Erro ao carregar /smarthome/devices: ${esc(e.message)}</div>`;
       }
     }
-    load();
+
+    function updateRoomFilter() {
+      const sel = document.getElementById('roomFilter');
+      const dl = document.getElementById('roomSuggestions');
+      const prev = sel.value;
+      const rooms = Array.from(new Set(allDevices.map(d => (d.room || '').trim() || 'Sem cômodo'))).sort();
+      sel.innerHTML = '<option value="">Todos os cômodos</option>'
+        + rooms.map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
+      sel.value = rooms.includes(prev) ? prev : '';
+      dl.innerHTML = rooms.filter(r => r !== 'Sem cômodo').map(r => `<option value="${esc(r)}"></option>`).join('');
+    }
+
+    function renderDevices() {
+      const grid = document.getElementById('grid');
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const room = document.getElementById('roomFilter').value;
+
+      const filtered = allDevices.filter(d => {
+        const r = (d.room || '').trim() || 'Sem cômodo';
+        if (room && r !== room) return false;
+        if (!q) return true;
+        return [d.name, d.room, d.brand, d.protocol, d.ipAddress, d.macAddress, d.externalId]
+          .join(' ').toLowerCase().includes(q);
+      });
+
+      if (!filtered.length) {
+        grid.innerHTML = '<div class="empty">Nenhum dispositivo encontrado. Use "Admin &amp; Discovery" para escanear sua rede.</div>';
+        return;
+      }
+
+      grid.innerHTML = filtered.map(d => {
+        const st = (d.lastState || 'unknown').toUpperCase();
+        const stBadge = st === 'ON'
+          ? '<span class="badge on">ON</span>'
+          : st === 'OFF'
+            ? '<span class="badge off">OFF</span>'
+            : '<span class="badge">Desconhecido</span>';
+        const keyBadge = d.hasLocalKey
+          ? '<span class="badge on">Local Key OK</span>'
+          : '<span class="badge warn">Sem Local Key</span>';
+
+        return `
+          <article class="card">
+            <div class="card-top">
+              <div>
+                <h2>${esc(d.name)}</h2>
+                <div class="room-label">${esc(d.room || 'Sem cômodo')} · ${esc(d.channels || 1)} canal(is)</div>
+              </div>
+              ${stBadge}
+            </div>
+
+            <div class="meta">
+              ${esc(d.protocol || 'tuya_wifi')} · ${esc(d.ipAddress || '—')}<br/>
+              MAC: ${esc(d.macAddress || '—')}<br/>
+              ID: ${esc(d.externalId || '—')} ${d.protocolVersion ? '(v' + esc(d.protocolVersion) + ')' : ''}
+            </div>
+
+            <div class="badges">${keyBadge}</div>
+
+            <div class="power-row">
+              <button class="btn-on" onclick="setPower(${d.id}, 'ON', this)">Ligar (ON)</button>
+              <button class="btn-off" onclick="setPower(${d.id}, 'OFF', this)">Desligar (OFF)</button>
+            </div>
+
+            <div class="secondary-row">
+              <button class="secondary small" onclick="openEditModal(${d.id})">Nome / Cômodo / Key</button>
+              <button class="secondary small" onclick="openCronModal(${d.id})">Agendamentos (Cron)</button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    async function setPower(deviceId, state, btn) {
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/smarthome/devices/${deviceId}/state`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ state, channel: 1 })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          showToast(data.message || ('Falha: ' + (data.error || res.status)), 'err');
+          return;
+        }
+        showToast(`${data.name}: ${data.state}`, 'ok');
+        await loadDevices();
+      } catch (e) {
+        showToast('Erro de comunicação: ' + e.message, 'err');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function openEditModal(id) {
+      const d = allDevices.find(x => x.id === id);
+      if (!d) return;
+      document.getElementById('editId').value = d.id;
+      document.getElementById('editName').value = d.name || '';
+      document.getElementById('editRoom').value = d.room || '';
+      document.getElementById('editChannels').value = d.channels || 1;
+      document.getElementById('editLocalKey').value = d.localKey || '';
+      document.getElementById('editIp').value = d.ipAddress || '';
+      document.getElementById('editExternalId').value = d.externalId || '';
+      document.getElementById('editBackdrop').classList.add('open');
+    }
+
+    function closeEditModal() {
+      document.getElementById('editBackdrop').classList.remove('open');
+    }
+
+    async function saveDeviceEdit(e) {
+      e.preventDefault();
+      const id = document.getElementById('editId').value;
+      const payload = {
+        name: document.getElementById('editName').value.trim(),
+        room: document.getElementById('editRoom').value.trim(),
+        channels: parseInt(document.getElementById('editChannels').value, 10) || 1,
+        localKey: document.getElementById('editLocalKey').value.trim(),
+        ipAddress: document.getElementById('editIp').value.trim(),
+        externalId: document.getElementById('editExternalId').value.trim()
+      };
+      const res = await fetch(`/smarthome/devices/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.message || 'Erro ao salvar dispositivo', 'err');
+        return;
+      }
+      closeEditModal();
+      showToast('Dispositivo atualizado!', 'ok');
+      await loadDevices();
+    }
+
+    async function openCronModal(deviceId) {
+      activeCronDeviceId = deviceId;
+      const d = allDevices.find(x => x.id === deviceId);
+      document.getElementById('cronTitle').textContent = `Agendamentos — ${d ? d.name : '#' + deviceId}`;
+      document.getElementById('cronBackdrop').classList.add('open');
+      updateCronPreview();
+      await loadSchedules();
+    }
+
+    function closeCronModal() {
+      document.getElementById('cronBackdrop').classList.remove('open');
+      activeCronDeviceId = null;
+    }
+
+    function toggleDay(el) {
+      el.classList.toggle('active');
+      buildCronFromUi();
+    }
+
+    function buildCronFromUi() {
+      const m = Math.max(0, Math.min(59, parseInt(document.getElementById('cronMinute').value, 10) || 0));
+      const hRaw = (document.getElementById('cronHour').value || '0').replace(/\s+/g, '');
+      const h = hRaw || '0';
+      const selected = Array.from(document.querySelectorAll('#daysRow .day-pill.active'))
+        .map(b => b.getAttribute('data-dow'));
+      const dow = (selected.length === 0 || selected.length === 7) ? '*' : selected.join(',');
+      document.getElementById('cronExpr').value = `${m} ${h} * * ${dow}`;
+      updateCronPreview();
+    }
+
+    function applyPreset(expr, action, label, durationMin = 0) {
+      document.getElementById('cronExpr').value = expr;
+      document.getElementById('cronAction').value = action;
+      document.getElementById('cronLabel').value = label;
+      document.getElementById('cronDurationMin').value = String(durationMin || 0);
+      const parts = expr.split(/\s+/);
+      if (parts.length === 5 && /^\d+$/.test(parts[0])) {
+        document.getElementById('cronMinute').value = parts[0];
+        document.getElementById('cronHour').value = parts[1];
+      }
+      updateCronPreview();
+    }
+
+    const DOW_NAMES = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    const ACTION_LABELS = { ON: 'LIGAR', OFF: 'DESLIGAR', TOGGLE: 'ALTERNAR' };
+
+    function parseCronFieldSet(field, min, max, isDow = false) {
+      const set = new Set();
+      for (const seg of field.split(',')) {
+        let part = seg.trim();
+        if (!part) return null;
+        let step = 1;
+        if (part.includes('/')) {
+          const [base, sStr] = part.split('/');
+          step = parseInt(sStr, 10);
+          if (!Number.isInteger(step) || step <= 0) return null;
+          part = base;
+        }
+        let start, end;
+        if (part === '*') {
+          start = min; end = max;
+        } else if (part.includes('-')) {
+          const [a, b] = part.split('-');
+          start = parseInt(a, 10); end = parseInt(b, 10);
+        } else {
+          start = parseInt(part, 10); end = seg.includes('/') ? max : start;
+        }
+        if (!Number.isInteger(start) || !Number.isInteger(end) || start < min || end > max || start > end) return null;
+        for (let v = start; v <= end; v += step) {
+          set.add(isDow && v === 7 ? 0 : v);
+        }
+      }
+      return set.size ? set : null;
+    }
+
+    function describeCron(expr, action, durationMin = 0) {
+      const parts = (expr || '').trim().split(/\s+/);
+      if (parts.length !== 5) return { valid: false, phrase: 'Expressão cron inválida: use exatamente 5 campos (minuto hora dia mês dia-semana).', highFreq: false };
+      const [minF, hrF, domF, monF, dowF] = parts;
+      const mins = parseCronFieldSet(minF, 0, 59);
+      const hrs = parseCronFieldSet(hrF, 0, 23);
+      const doms = parseCronFieldSet(domF, 1, 31);
+      const mons = parseCronFieldSet(monF, 1, 12);
+      const dows = parseCronFieldSet(dowF, 0, 7, true);
+      if (!mins || !hrs || !doms || !mons || !dows) {
+        return { valid: false, phrase: 'Expressão cron com valores fora do intervalo permitido.', highFreq: false };
+      }
+
+      const actionWord = ACTION_LABELS[action] || action;
+      let timeText;
+      const pad = n => String(n).padStart(2, '0');
+      if (minF === '*' && hrF === '*') {
+        timeText = 'a cada minuto';
+      } else if (minF.startsWith('*/') && hrF === '*') {
+        timeText = `a cada ${minF.slice(2)} minutos`;
+      } else if (mins.size <= 3 && hrs.size <= 6) {
+        const minList = Array.from(mins).sort((a, b) => a - b);
+        const hrList = Array.from(hrs).sort((a, b) => a - b);
+        const combos = [];
+        for (const h of hrList) for (const m of minList) combos.push(`${pad(h)}:${pad(m)}`);
+        timeText = 'às ' + (combos.length > 1 ? combos.slice(0, -1).join(', ') + ' e ' + combos.at(-1) : combos[0]);
+      } else {
+        timeText = `no minuto [${minF}] da hora [${hrF}]`;
+      }
+
+      let dayText = 'todos os dias';
+      if (dowF === '1-5') dayText = 'de segunda a sexta';
+      else if (dowF === '0,6' || dowF === '6,0') dayText = 'aos finais de semana';
+      else if (dowF !== '*') {
+        const names = Array.from(dows).sort((a, b) => a - b).map(d => DOW_NAMES[d]);
+        dayText = 'em ' + names.join(', ');
+      }
+      if (domF !== '*') dayText += ` (dia ${domF})`;
+      if (monF !== '*') dayText += ` (mês ${monF})`;
+
+      let phrase = `${actionWord} ${dayText} ${timeText}`;
+      if (action === 'ON' && durationMin > 0) {
+        phrase += ` e DESLIGAR automaticamente após ${durationMin} min`;
+      }
+      const highFreq = (minF === '*' || minF === '*/1') && hrF === '*';
+      return { valid: true, phrase, highFreq, sets: { mins, hrs, doms, mons, dows, domWild: domF === '*', dowWild: dowF === '*' } };
+    }
+
+    function getNextRuns(parsedSets, count = 3) {
+      const runs = [];
+      const cur = new Date();
+      cur.setSeconds(0, 0);
+      cur.setMinutes(cur.getMinutes() + 1);
+      const limit = 60 * 24 * 14; // search up to 14 days
+      for (let i = 0; i < limit && runs.length < count; i++) {
+        const m = cur.getMinutes(), h = cur.getHours(), dom = cur.getDate(), mon = cur.getMonth() + 1, dow = cur.getDay();
+        const dayOk = (parsedSets.domWild && parsedSets.dowWild) ? true
+          : parsedSets.domWild ? parsedSets.dows.has(dow)
+          : parsedSets.dowWild ? parsedSets.doms.has(dom)
+          : (parsedSets.doms.has(dom) || parsedSets.dows.has(dow));
+        if (dayOk && parsedSets.mons.has(mon) && parsedSets.hrs.has(h) && parsedSets.mins.has(m)) {
+          runs.push(cur.toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }));
+        }
+        cur.setMinutes(cur.getMinutes() + 1);
+      }
+      return runs;
+    }
+
+    function buildAutoOffCron(onExpr, durationMin) {
+      const parts = onExpr.trim().split(/\s+/);
+      if (parts.length !== 5 || !/^\d+$/.test(parts[0])) return null;
+      const startMin = parseInt(parts[0], 10);
+      const totalMin = startMin + durationMin;
+      if (totalMin < 60) {
+        return `${totalMin} ${parts[1]} ${parts[2]} ${parts[3]} ${parts[4]}`;
+      }
+      const hrAdd = Math.floor(totalMin / 60);
+      const newMin = totalMin % 60;
+      const hrs = parseCronFieldSet(parts[1], 0, 23);
+      if (!hrs) return null;
+      const shiftedHrs = Array.from(hrs).map(h => (h + hrAdd) % 24).sort((a, b) => a - b);
+      return `${newMin} ${shiftedHrs.join(',')} ${parts[2]} ${parts[3]} ${parts[4]}`;
+    }
+
+    function updateCronPreview() {
+      const box = document.getElementById('cronPreview');
+      const expr = document.getElementById('cronExpr').value.trim();
+      const action = document.getElementById('cronAction').value;
+      const durationMin = Math.max(0, Math.min(59, parseInt(document.getElementById('cronDurationMin').value, 10) || 0));
+      const info = describeCron(expr, action, durationMin);
+      if (!info.valid) {
+        box.className = 'cron-preview err';
+        box.innerHTML = `<strong>⚠ ${esc(info.phrase)}</strong>`;
+        return;
+      }
+      const nextRuns = getNextRuns(info.sets, 3);
+      box.className = 'cron-preview' + (info.highFreq ? ' warn' : '');
+      box.innerHTML = `
+        <div><strong>Resumo:</strong> ${esc(info.phrase)}</div>
+        ${info.highFreq ? '<div><strong>⚠ Atenção:</strong> essa regra dispara a cada minuto (pode desgastar o relé).</div>' : ''}
+        ${nextRuns.length ? `<div class="cron-next">Próximas execuções: ${nextRuns.map(esc).join(' · ')}</div>` : ''}
+      `;
+    }
+
+    async function loadSchedules() {
+      const container = document.getElementById('scheduleList');
+      container.innerHTML = '<div class="schedule-meta">Carregando agendamentos...</div>';
+      try {
+        const res = await fetch(`/smarthome/devices/${activeCronDeviceId}/schedules`, { cache: 'no-store' });
+        const data = await res.json();
+        const items = data.schedules || [];
+        if (!items.length) {
+          container.innerHTML = '<div class="schedule-meta">Nenhum agendamento cadastrado para este dispositivo.</div>';
+          return;
+        }
+        container.innerHTML = items.map(s => {
+          const info = describeCron(s.cronExpr, s.action, 0);
+          return `
+          <div class="schedule-item">
+            <div>
+              <strong>${esc(s.label || s.action)}</strong>
+              <span class="badge ${s.action === 'ON' ? 'on' : s.action === 'OFF' ? 'off' : ''}">${esc(s.action)}</span>
+              <div class="schedule-phrase">${esc(info.phrase)}</div>
+              <div class="schedule-meta">cron: <strong>${esc(s.cronExpr)}</strong> · ch ${esc(s.channel)}</div>
+              ${s.lastResult ? `<div class="schedule-meta">último: ${esc(s.lastResult)}</div>` : ''}
+            </div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <button type="button" class="secondary small" onclick="toggleSchedule(${s.id}, ${!s.enabled})">
+                ${s.enabled ? 'Ativo' : 'Pausado'}
+              </button>
+              <button type="button" class="btn-off small" onclick="deleteSchedule(${s.id})">Excluir</button>
+            </div>
+          </div>`;
+        }).join('');
+      } catch (e) {
+        container.innerHTML = `<div class="schedule-meta">Erro: ${esc(e.message)}</div>`;
+      }
+    }
+
+    async function createSchedule(e) {
+      e.preventDefault();
+      const cronExpr = document.getElementById('cronExpr').value.trim();
+      const action = document.getElementById('cronAction').value;
+      const durationMin = Math.max(0, Math.min(59, parseInt(document.getElementById('cronDurationMin').value, 10) || 0));
+      const label = document.getElementById('cronLabel').value.trim();
+      const channel = parseInt(document.getElementById('cronChannel').value, 10) || 1;
+
+      const info = describeCron(cronExpr, action, durationMin);
+      if (!info.valid) {
+        showToast(info.phrase, 'err');
+        return;
+      }
+      if (!confirm(`Confirmar agendamento?\n\n${info.phrase}\n\n(Cron: ${cronExpr})`)) {
+        return;
+      }
+
+      const res = await fetch(`/smarthome/devices/${activeCronDeviceId}/schedules`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label, action, cronExpr, channel, enabled: true })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.message || 'Cron inválido', 'err');
+        return;
+      }
+
+      // Auto-create paired OFF schedule when "Desligar após X min" is set on an ON rule
+      if (action === 'ON' && durationMin > 0) {
+        const offCron = buildAutoOffCron(cronExpr, durationMin);
+        if (offCron) {
+          await fetch(`/smarthome/devices/${activeCronDeviceId}/schedules`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              label: (label ? label + ' ' : '') + `(auto OFF +${durationMin}m)`,
+              action: 'OFF',
+              cronExpr: offCron,
+              channel,
+              enabled: true
+            })
+          });
+          showToast(`Agendamento ON + auto-OFF (+${durationMin} min) criado!`, 'ok');
+        } else {
+          showToast('Agendamento ON criado (defina o OFF manualmente para esta expressão).', 'ok');
+        }
+      } else {
+        showToast('Agendamento criado!', 'ok');
+      }
+
+      document.getElementById('cronLabel').value = '';
+      await loadSchedules();
+    }
+
+    async function toggleSchedule(scheduleId, enabled) {
+      const res = await fetch(`/smarthome/schedules/${scheduleId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled })
+      });
+      if (!res.ok) {
+        showToast('Erro ao atualizar agendamento', 'err');
+        return;
+      }
+      await loadSchedules();
+    }
+
+    async function deleteSchedule(scheduleId) {
+      const res = await fetch(`/smarthome/schedules/${scheduleId}`, { method: 'DELETE' });
+      if (!res.ok) {
+        showToast('Erro ao excluir agendamento', 'err');
+        return;
+      }
+      showToast('Agendamento removido', 'ok');
+      await loadSchedules();
+    }
+
+    loadDevices();
   </script>
 </body>
 </html>
